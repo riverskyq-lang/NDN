@@ -180,6 +180,9 @@ input{font:inherit;color:inherit}
 .hero__title .q{opacity:.38;font-weight:700}
 .hero__lede{margin:12px 0 16px;color:var(--ink-2);font-size:17px;line-height:1.45}
 .hero__facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0;padding:0;list-style:none}
+.hero__facts small{display:flex;align-items:center;gap:5px;margin-top:5px;color:var(--ink-3);font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.hero__facts small::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--oro);box-shadow:0 0 8px var(--oro);animation:live-dot 2s ease-in-out infinite}
+@keyframes live-dot{50%{opacity:.35}}
 .hero__facts li{padding:12px 10px 10px;border-radius:16px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .hero__facts b{display:block;font:800 26px/1 var(--display);letter-spacing:-.005em}
 .hero__facts span{display:block;margin-top:4px;color:var(--ink-3);font-size:12.5px;line-height:1.25}
@@ -2844,6 +2847,22 @@ window.NDN = {
   function bigTitle(text, cls) {
     return h("h1", { class: cls }, h("span", { class: "q", "aria-hidden": "true", text: "“" }), text, h("span", { class: "q", "aria-hidden": "true", text: "”" }));
   }
+  /* ——— живой счётчик: сколько прошло с основания чата (13.12.2024, 21:58 по Киеву) ——— */
+  const FOUNDED = Date.parse("2024-12-13T21:58:00+02:00");
+  function liveDays() {
+    const ms = Math.max(0, Date.now() - FOUNDED);
+    const days = Math.floor(ms / 864e5);
+    const rest = Math.floor((ms % 864e5) / 1000);
+    const p = (n) => String(n).padStart(2, "0");
+    return { days, clock: "+ " + p(Math.floor(rest / 3600)) + ":" + p(Math.floor((rest % 3600) / 60)) + ":" + p(rest % 60) };
+  }
+  setInterval(() => {
+    const d = document.querySelectorAll("[data-live-days]");
+    if (!d.length) return;
+    const v = liveDays();
+    d.forEach((el) => { const t = fmt(v.days); if (el.textContent !== t) el.textContent = t; });
+    document.querySelectorAll("[data-live-clock]").forEach((el) => { el.textContent = v.clock; });
+  }, 1000);
   function footer() {
     return h("footer", { class: "foot" },
       h("p", { class: "foot__motto", text: "НДН — это любовь и рабство" }),
@@ -2862,7 +2881,7 @@ window.NDN = {
         h("p", { class: "hero__lede", text: "История НДН по книгам: от «тупой нью» в первую минуту до майнкрафт-казино в ноябре 2026\u2011го." }),
         h("ul", { class: "hero__facts" },
           h("li", null, h("b", { text: fmt(D.stats.total) }), h("span", { text: plural(D.stats.total, MSG) })),
-          h("li", null, h("b", { text: fmt(D.stats.days) }), h("span", { text: "дней с основания" })),
+          h("li", { class: "hero__live" }, h("b", { "data-live-days": "", text: fmt(liveDays().days) }), h("span", { text: "дней с основания" }), h("small", { "data-live-clock": "", text: liveDays().clock })),
           h("li", null, h("b", { text: String(D.books.length - 1) }), h("span", { text: "книг и пролог" }))
         )
       )

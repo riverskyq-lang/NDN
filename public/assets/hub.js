@@ -78,10 +78,19 @@
     network: 'Нет связи с сервером',
     timeout: 'Сервер не ответил, попробуй ещё раз',
     busy: 'Сервер занят, попробуй ещё раз',
+    already_mod: 'Он уже модератор',
+    is_mod: 'Аккаунт модератора удалить нельзя',
+    self: 'Свой аккаунт так удалить нельзя',
     server: 'Ошибка сервера, попробуй позже',
+  };
+  const inHours = (t) => {
+    const m = Math.max(1, Math.ceil((t - Date.now()) / 60000));
+    return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 60 ? ' ' + (m % 60) + ' мин' : ''}`;
   };
   function errText(e) {
     if (e && e.code === 'name_locked' && e.data && e.data.until) return `Этот ник недавно удалили. Он освободится ${dateLong(e.data.until)}`;
+    if (e && e.code === 'promote_soon' && e.data && e.data.next) return `Назначать модераторов можно раз в сутки — снова через ${inHours(e.data.next)}`;
+    if (e && e.code === 'suggest_soon' && e.data && e.data.next) return `Не больше трёх предложений в сутки — снова через ${inHours(e.data.next)}`;
     return ERR[e && e.code] || 'Что-то пошло не так';
   }
   async function api(method, path, body, { timeout = 12000 } = {}) {
@@ -423,7 +432,8 @@
       <p class="cmt__text">${esc(c.text)}</p>
       ${admin ? `<div class="cmt__mod">
         <button class="mod-btn" data-del="${esc(c.id)}" type="button">Удалить комментарий</button>
-        ${c.mod ? '' : `<button class="mod-btn" data-ban="${esc(c.name)}" type="button">Удалить аккаунт</button>`}
+        ${c.mod ? '' : `<button class="mod-btn" data-ban="${esc(c.name)}" type="button">Удалить аккаунт</button>
+        <button class="mod-btn mod-btn--ok" data-promote="${esc(c.name)}" type="button">Сделать модератором</button>`}
       </div>` : ''}
     </li>`;
   }
@@ -498,6 +508,75 @@
     }
   }
 
+  async function promote(name) {
+    if (me && me.promoteNext && me.promoteNext > Date.now()) {
+      toast(`Назначать модераторов можно раз в сутки — снова через ${inHours(me.promoteNext)}`, true);
+      return;
+    }
+    const ok = await ask(`Сделать ${esc(name)} модератором?`,
+      'Модератор сможет удалять комментарии и аккаунты, читать предложку и сам назначать модераторов. Назначить следующего ты сможешь только через сутки.',
+      'Назначить');
+    if (!ok) return;
+    try {
+      const r = await api('POST', 'admin/promote', { name });
+      me.promoteNext = r.next;
+      items.forEach((c) => { if (c.name.toLowerCase() === name.toLowerCase()) c.mod = true; });
+      renderFeed();
+      toast(`${r.name} теперь модератор`);
+    } catch (e) {
+      if (e.code === 'promote_soon' && e.data) me.promoteNext = e.data.next;
+      toast(errText(e), true);
+    }
+  }
+
+  const SUG_MAX = 1000;
+  function openSuggest() {
+    const mod = !!(me && me.admin);
+    sheet(`<h2>Предложка</h2>
+      <p>Идеи и предложения по проекту: что добавить, что поправить. Их прочитают модераторы.${auth ? '' : ' Можно без аккаунта — тогда анонимно.'}</p>
+      <form class="sug-form" id="sugForm" novalidate>
+        <label class="sr-only" for="sugTxt">Предложение</label>
+        <textarea id="sugTxt" maxlength="${SUG_MAX * 2}" placeholder="Например: добавьте в казино рулетку"></textarea>
+        <span class="field__count" id="sugCnt">0 / ${SUG_MAX}</span>
+        <button class="btn btn--main btn--block" id="sugGo" type="submit" disabled>Отправить</button>
+      </form>
+      ${mod ? '<h3>Предложения за 7 дней</h3><ol class="sug-list" id="sugList"><li class="empty">Загружаем…</li></ol>' : ''}
+      <div class="sheet__acts" style="margin-top:12px"><button class="btn btn--glass" data-v="no" type="button">Закрыть</button></div>`,
+    (wrap, close) => {
+      const txt = $('#sugTxt', wrap), go = $('#sugGo', wrap), cnt = $('#sugCnt', wrap);
+      txt.addEventListener('input', () => {
+        const n = len(txt.value);
+        cnt.textContent = `${n} / ${SUG_MAX}`;
+        cnt.classList.toggle('is-over', n > SUG_MAX);
+        go.disabled = !txt.value.trim() || n > SUG_MAX;
+      });
+      $('#sugForm', wrap).addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const text = txt.value.trim();
+        if (!text) return;
+        go.disabled = true;
+        go.textContent = 'Отправляем…';
+        try {
+          await api('POST', 'suggestions', { text });
+          close(true);
+          toast('Спасибо! Предложение отправлено');
+        } catch (ex) {
+          toast(errText(ex), true);
+          go.disabled = false;
+          go.textContent = 'Отправить';
+        }
+      });
+      if (mod) {
+        const box = $('#sugList', wrap);
+        api('GET', 'suggestions').then((r) => {
+          box.innerHTML = r.list.length ? r.list.map((x) => `<li>
+            <div class="meta"><b>${x.name ? esc(x.name) : 'аноним'}</b><span title="${esc(new Date(x.at).toLocaleString('ru-RU'))}">${ago(x.at)} · удалится ${dateLong(x.until)}</span></div>
+            <p>${esc(x.text)}</p></li>`).join('') : '<li class="empty">За последние 7 дней предложений нет.</li>';
+        }).catch((ex) => { box.innerHTML = `<li class="empty">${esc(errText(ex))}</li>`; });
+      }
+    });
+  }
+
   /* ---------- события ---------- */
   $('#ava-file').addEventListener('change', (e) => {
     const f = e.target.files && e.target.files[0];
@@ -514,6 +593,9 @@
     if (d) { delComment(d.dataset.del); return; }
     const b = t.closest('[data-ban]');
     if (b) { delUser(b.dataset.ban); return; }
+    const pr = t.closest('[data-promote]');
+    if (pr) { promote(pr.dataset.promote); return; }
+    if (t.closest('#suggest')) { openSuggest(); return; }
     if (t.closest('#more')) { load(false); return; }
     if (t.closest('#retry')) { loadErr = ''; renderComposer(); load(true); }
   });

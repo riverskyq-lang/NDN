@@ -1,5 +1,5 @@
 /* Service worker: сначала сеть, при офлайне — кеш. Обновления после деплоя подхватываются сразу. */
-const CACHE = 'ndn-v6';
+const CACHE = 'ndn-v7';
 const CORE = [
   './',
   'index.html',

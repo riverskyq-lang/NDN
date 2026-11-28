@@ -9,7 +9,7 @@
  *   PUT  /api/save         (auth) { save, rev, device }       → { rev } | 409 { rev, save, device }
  *   GET  /api/leaderboard  (auth — необязательно)             → { at, byBalance, byLevel, me }
  *   /api/rooms…            — см. rooms.mjs
- *   /api/comments…, /api/avatar…, /api/player, /api/admin/… — см. social.mjs
+ *   /api/comments…, /api/avatar…, /api/player, /api/admin/…, /api/suggestions — см. social.mjs
  */
 import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
@@ -144,7 +144,7 @@ async function leaderboard(req) {
 }
 
 /* ---------- router ---------- */
-export default async (req) => {
+export default async (req, context) => {
   const route = new URL(req.url).pathname.replace(/^\/api\/?/, '').replace(/\/+$/, '');
   const m = req.method;
   try {
@@ -156,7 +156,7 @@ export default async (req) => {
     if (route === 'save' && m === 'PUT') return await putSave(req);
     if (route === 'leaderboard' && m === 'GET') return await leaderboard(req);
     if (route === 'health') return json({ ok: true });
-    const social = await socialHandler(req, route);
+    const social = await socialHandler(req, route, context);
     if (social) return social;
     return fail('not_found', 404);
   } catch (e) {

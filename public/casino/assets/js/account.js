@@ -40,14 +40,19 @@
     no_player: 'Такого игрока уже нет',
     forbidden: 'Это может только модератор',
     self: 'Свой аккаунт так удалить нельзя',
+    is_mod: 'Аккаунт модератора удалить нельзя',
+    already_mod: 'Он уже модератор',
+  };
+  const inHours = (t) => {
+    const m = Math.max(1, Math.ceil((t - Date.now()) / 60000));
+    return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч${m % 60 ? ' ' + (m % 60) + ' мин' : ''}`;
   };
   const dateLong = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
   const errText = (e) => {
     if (e && e.code === 'name_locked' && e.data && e.data.until) return `Этот ник недавно удалили. Он освободится ${dateLong(e.data.until)}`;
+    if (e && e.code === 'promote_soon' && e.data && e.data.next) return `Назначать модераторов можно раз в сутки — снова через ${inHours(e.data.next)}`;
     return ERR[e && e.code] || 'Что-то пошло не так';
   };
-  const ADMIN = 'riverskyq';
-  const isAdmin = () => !!(auth && auth.name.toLowerCase() === ADMIN);
   function setAva(url) {
     if (!auth) return;
     auth = { ...auth, ava: url || null };
@@ -385,7 +390,10 @@
       ['Доход в час', '+' + short(N.tapper.rateOf ? N.tapper.rateOf(p.tapper.cards) : 0)],
     ];
     const games = Object.entries(st.byGame || {}).filter(([, g]) => g.n > 0).sort((a, b) => b[1].n - a[1].n).slice(0, 3);
-    const canBan = isAdmin() && !p.me && !p.mod;
+    // права смотрящего приходят с сервера: модераторы — riverskyq, vitaincc и те, кого они назначили
+    const v = p.viewer;
+    const canBan = !!(v && v.mod && !p.me && !p.mod);
+    const promoteWait = v && v.promoteNext > Date.now() ? v.promoteNext : 0;
     return `
       <div class="pl-head">
         ${ava(p.name, p.ava, 'ava-xl')}
@@ -408,8 +416,9 @@
           return `<div class="row"><span class="t">${GAME_NAME[g] || esc(g)}<small>${N.fmt(x.n)} ${x.n % 10 === 1 && x.n % 100 !== 11 ? 'ставка' : [2, 3, 4].includes(x.n % 10) && ![12, 13, 14].includes(x.n % 100) ? 'ставки' : 'ставок'}</small></span>
             <span class="r ${pr > 0 ? 'c-green' : pr < 0 ? 'muted' : ''}">${pr > 0 ? '+' : pr < 0 ? '−' : ''}${short(Math.abs(pr))}</span></div>`;
         }).join('')}</div>` : ''}
-      ${canBan ? `<div class="pl-mod"><p>Ты модератор: можно удалить этот аккаунт вместе с прогрессом, аватаркой и комментариями. Ник освободится через 14 дней.</p>
-        <button class="btn btn-red block" type="button" data-ban>Удалить аккаунт</button></div>` : ''}`;
+      ${canBan ? `<div class="pl-mod"><p>Ты модератор. Можно назначить этого игрока модератором (раз в сутки) или удалить аккаунт вместе с прогрессом, аватаркой и комментариями — ник освободится через 14 дней.</p>
+        <button class="btn btn-glass block" type="button" data-promote ${promoteWait ? 'disabled' : ''}>${promoteWait ? `Назначить модератора — через ${inHours(promoteWait)}` : 'Сделать модератором'}</button>
+        <button class="btn btn-red block" type="button" data-ban style="margin-top:8px">Удалить аккаунт</button></div>` : ''}`;
   }
 
   function openPlayer(name) {
@@ -422,6 +431,16 @@
         try { p = await api('GET', 'player?name=' + encodeURIComponent(name)); }
         catch (e) { box.innerHTML = `<div class="empty">${esc(errText(e))}</div>`; return; }
         box.innerHTML = playerHtml(p);
+        const prom = $('[data-promote]', box);
+        if (prom) prom.addEventListener('click', async () => {
+          const ok = await N.confirm(`Сделать ${esc(p.name)} модератором?`, 'Модератор сможет удалять комментарии и аккаунты, читать предложку и сам назначать модераторов. Следующего назначить получится только через сутки.', 'Назначить', 'btn-primary');
+          if (!ok) return;
+          try {
+            await api('POST', 'admin/promote', { name: p.name });
+            N.toast(`<b>${esc(p.name)}</b> теперь модератор`, 'win');
+            close(null);
+          } catch (e) { N.toast(esc(errText(e)), 'lose long'); }
+        });
         const ban = $('[data-ban]', box);
         if (ban) ban.addEventListener('click', async () => {
           const ok = await N.confirm(`Удалить аккаунт ${esc(p.name)}?`, 'Пропадёт всё: прогресс, место в рейтинге, аватарка и комментарии в хабе. Ник можно будет занять снова только через 14 дней. Отменить нельзя.', 'Удалить');

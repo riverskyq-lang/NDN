@@ -535,9 +535,12 @@
     if (!views[name]) name = 'lobby';
     if (cur && cur.unmount) { try { cur.unmount(); } catch (e) { console.error(e); } }
     $$('.sheet-wrap').forEach((w) => w.remove()); // открытые шиты не должны переезжать на другую вкладку
-    const main = $('#view');
+    // каждый раздел получает чистый контейнер: иначе обработчики кликов, которые разделы вешают
+    // на него при mount, копились бы при каждом заходе (одно нажатие открывало несколько окон)
+    const old = $('#view');
+    const main = old.cloneNode(false);
+    old.replaceWith(main);
     main.className = 'view view-' + name;
-    main.innerHTML = '';
     cur = views[name]; curName = name;
     try { cur.mount(main); } catch (e) { console.error(e); main.innerHTML = '<p class="empty">Что-то сломалось. Обнови страницу.</p>'; }
     main.classList.add('enter');

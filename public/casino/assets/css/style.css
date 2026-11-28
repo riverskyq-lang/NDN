@@ -1690,7 +1690,7 @@ button.lb-row:active { background: var(--fill); }
 .pl-head .t { flex: 1; min-width: 0; }
 .pl-head .t b { display: block; font-size: 22px; font-weight: 750; letter-spacing: -.025em; word-break: break-word; }
 .pl-head .t > span { display: block; color: var(--muted); font-size: 13.5px; }
-.mod-pill { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 7px; font-size: 11px; font-weight: 750; letter-spacing: 0; color: #fff; background: linear-gradient(180deg, #e3122c, #a50b1f); vertical-align: 3px; }
+.mod-pill { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 7px; font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--muted); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px var(--hair); vertical-align: 3px; }
 .pl-head .me-pill { vertical-align: 3px; }
 .pl-ranks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .pl-ranks div { padding: 10px 8px; border-radius: 14px; text-align: center; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px var(--hair); }

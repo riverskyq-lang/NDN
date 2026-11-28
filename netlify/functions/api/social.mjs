@@ -7,13 +7,16 @@
  *   PUT    /api/avatar          (auth) { image }       → { ava }             image — data:URL до 1 МБ
  *   DELETE /api/avatar          (auth)                 → { ava: null }
  *   GET    /api/avatar/KEY[?v=] → картинка
- *   GET    /api/player?name=N   → публичная статистика игрока
+ *   GET    /api/player?name=N   → публичная статистика игрока (+ viewer — права смотрящего модератора)
  *   POST   /api/admin/delete-user (модератор) { name } → { ok, removedComments }
+ *   POST   /api/admin/promote     (модератор) { name } → { ok, next }   | 429 { next } — раз в сутки
+ *   GET    /api/suggestions       (модератор)          → { list }        — предложка за 7 дней
+ *   POST   /api/suggestions       (кто угодно) { text } → { ok }         | 429 { next }
  */
 import { randomBytes } from 'node:crypto';
 import {
-  store, users, sessions, board, json, fail, body, auth, authLite, num, userKey, levelOf,
-  isAdminName, avatarUrl, mutateJSON, putBoard, loadBoard, dropBoardCache, byBalanceSort, byLevelSort,
+  store, users, sessions, board, meta, json, fail, body, auth, authLite, num, sha, userKey, levelOf,
+  loadMods, modKeys, MOD_PROMOTE_EVERY, avatarUrl, mutateJSON, putBoard, loadBoard, dropBoardCache, byBalanceSort, byLevelSort,
 } from './lib.mjs';
 
 const DAY = 24 * 3600e3;
@@ -22,11 +25,15 @@ export const NAME_LOCK = 14 * DAY;          // ник удалённого ак�
 export const COMMENT_MAX = 500;             // символов
 const COMMENTS_KEEP = 5000;
 const AVATAR_MAX = 1024 * 1024;             // 1 МБ
+export const SUGGEST_TTL = 7 * DAY;         // предложения хранятся 7 дней
+const SUGGEST_MAX = 1000;                   // символов
+const SUGGEST_PER_DAY = 3;                  // с одного аккаунта или адреса — не больше трёх в сутки
 
 const comments = () => store('ndn-comments');     // один документ 'all' со списком (новые сверху)
 const cmeta = () => store('ndn-comment-meta');    // ключ аккаунта → { last } — когда писал в последний раз
 const avatars = () => store('ndn-avatars');       // ключ аккаунта → картинка
 const deleted = () => store('ndn-deleted');       // ключ аккаунта → { name, at } — удалённые ники
+const suggest = () => store('ndn-suggest');       // один документ 'all' со списком предложений
 
 /* ---------- блокировка ника после удаления ---------- */
 export async function nameLock(key) {
@@ -45,12 +52,16 @@ function cleanText(t) {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
-const commentView = (c, avaMap, a) => ({
+const commentView = (c, avaMap, a, mods) => ({
   id: c.id, name: c.n, text: c.t, at: c.at,
   ava: avatarUrl(c.k, avaMap.get(c.k)),
   mine: !!(a && a.key === c.k),
-  mod: isAdminName(c.n),
+  mod: mods.has(c.k),
 });
+const promoteNext = (doc, key) => {
+  const t = (doc.last[key] || 0) + MOD_PROMOTE_EVERY;
+  return t > Date.now() ? t : 0;
+};
 
 async function cooldownOf(key) {
   const cm = await cmeta().get(key, { type: 'json' });
@@ -62,17 +73,22 @@ async function listComments(req) {
   const url = new URL(req.url);
   const before = +url.searchParams.get('before') || Infinity;
   const limit = Math.max(1, Math.min(50, +url.searchParams.get('limit') || 30));
-  const [doc, boardData, a] = await Promise.all([
+  const [doc, boardData, a, modDoc] = await Promise.all([
     comments().get('all', { type: 'json' }),
     loadBoard(),
     authLite(req).catch(() => null),
+    loadMods(),
   ]);
+  const mods = modKeys(modDoc);
   const all = (doc && doc.list) || [];
   const avaMap = new Map(boardData.list.map((x) => [x.key, x.ava || 0]));
   const older = all.filter((c) => c.at < before);
   let me = null;
-  if (a) me = { name: a.name, admin: isAdminName(a.name), next: await cooldownOf(a.key), ava: avatarUrl(a.key, avaMap.get(a.key)) };
-  return json({ list: older.slice(0, limit).map((c) => commentView(c, avaMap, a)), more: older.length > limit, total: all.length, me, now: Date.now() });
+  if (a) {
+    const admin = mods.has(a.key);
+    me = { name: a.name, admin, next: await cooldownOf(a.key), ava: avatarUrl(a.key, avaMap.get(a.key)), ...(admin ? { promoteNext: promoteNext(modDoc, a.key) } : {}) };
+  }
+  return json({ list: older.slice(0, limit).map((c) => commentView(c, avaMap, a, mods)), more: older.length > limit, total: all.length, me, now: Date.now() });
 }
 
 async function postComment(req) {
@@ -101,18 +117,21 @@ async function postComment(req) {
     throw e;
   }
   const avaMap = new Map([[a.key, a.user.ava || 0]]);
-  return json({ comment: commentView(c, avaMap, a), next: now + COMMENT_COOLDOWN });
+  const mods = modKeys(await loadMods());
+  return json({ comment: commentView(c, avaMap, a, mods), next: now + COMMENT_COOLDOWN });
 }
 
-async function requireAdmin(req) {
+async function requireMod(req) {
   const a = await auth(req);
   if (!a) return [null, fail('unauthorized', 401)];
-  if (!isAdminName(a.user.name)) return [null, fail('forbidden', 403)];
-  return [a, null];
+  const modDoc = await loadMods();
+  const mods = modKeys(modDoc);
+  if (!mods.has(a.key)) return [null, fail('forbidden', 403)];
+  return [{ ...a, mods, modDoc }, null];
 }
 
 async function deleteComment(req, id) {
-  const [, err] = await requireAdmin(req);
+  const [, err] = await requireMod(req);
   if (err) return err;
   let found = false;
   await mutateJSON(comments(), 'all', (doc) => {
@@ -184,8 +203,11 @@ async function player(req) {
   const name = String(new URL(req.url).searchParams.get('name') || '').trim();
   if (!name || name.length > 40) return fail('no_player', 404);
   const key = userKey(name);
-  const [u, data, a] = await Promise.all([users().get(key, { type: 'json' }), loadBoard(), authLite(req).catch(() => null)]);
+  const [u, data, a, modDoc] = await Promise.all([users().get(key, { type: 'json' }), loadBoard(), authLite(req).catch(() => null), loadMods()]);
   if (!u) return fail('no_player', 404);
+  const mods = modKeys(modDoc);
+  // что может сделать смотрящий, если он модератор
+  const viewer = a && mods.has(a.key) ? { mod: true, promoteNext: promoteNext(modDoc, a.key) } : null;
   const save = u.save || {};
   const st = save.stats || {};
   const T = save.tapper || {};
@@ -218,8 +240,9 @@ async function player(req) {
     rankBalance, rankLevel, total: list.length,
     stats: { bets: num(st.bets), wagered: num(st.wagered), won: num(st.won), bestWin: num(st.bestWin), bestMult: finite(st.bestMult), byGame },
     tapper: { taps: num(T.taps), earned, cards },
-    mod: isAdminName(u.name),
+    mod: mods.has(key),
     me: !!(a && a.key === key),
+    viewer,
   });
 }
 
@@ -240,13 +263,14 @@ async function killSessions(key) {
 }
 
 async function deleteUser(req) {
-  const [a, err] = await requireAdmin(req);
+  const [a, err] = await requireMod(req);
   if (err) return err;
   const b = await body(req);
   const name = String(b.name || '').trim();
   if (!name || name.length > 40) return fail('no_player', 404);
   const key = userKey(name);
   if (key === a.key) return fail('self', 400);
+  if (a.mods.has(key)) return fail('is_mod', 400);     // модераторы друг друга не удаляют
   const u = await users().get(key, { type: 'json' });
   if (!u) return fail('no_player', 404);
   const at = Date.now();
@@ -265,8 +289,65 @@ async function deleteUser(req) {
   return json({ ok: true, name: u.name, removedComments: removed, sessions: sessionsKilled, until: at + NAME_LOCK });
 }
 
+async function promote(req) {
+  const [a, err] = await requireMod(req);
+  if (err) return err;
+  const b = await body(req);
+  const name = String(b.name || '').trim();
+  if (!name || name.length > 40) return fail('no_player', 404);
+  const key = userKey(name);
+  if (a.mods.has(key)) return fail('already_mod', 400);
+  const u = await users().get(key, { type: 'json' });
+  if (!u) return fail('no_player', 404);
+  const now = Date.now();
+  let soon = 0;
+  // проверка «раз в сутки» и запись — одним атомарным изменением документа
+  await mutateJSON(meta(), 'mods', (cur) => {
+    const doc = { list: (cur && cur.list) || [], last: (cur && cur.last) || {} };
+    const next = (doc.last[a.key] || 0) + MOD_PROMOTE_EVERY;
+    if (next > now) { soon = next; return undefined; }
+    if (doc.list.some((m) => m.key === key)) return undefined;
+    return { list: [...doc.list, { key, name: u.name, by: a.user.name, at: now }], last: { ...doc.last, [a.key]: now } };
+  }, { create: true });
+  if (soon) return fail('promote_soon', 429, { next: soon });
+  return json({ ok: true, name: u.name, next: now + MOD_PROMOTE_EVERY });
+}
+
+/* ---------- предложка ---------- */
+const freshOnly = (list, now = Date.now()) => list.filter((x) => now - x.at < SUGGEST_TTL);
+
+async function listSuggestions(req) {
+  const [, err] = await requireMod(req);
+  if (err) return err;
+  const doc = await suggest().get('all', { type: 'json' });
+  const list = freshOnly((doc && doc.list) || []).map((x) => ({ id: x.id, name: x.n || null, text: x.t, at: x.at, until: x.at + SUGGEST_TTL }));
+  return json({ list });
+}
+
+async function postSuggestion(req, context) {
+  const b = await body(req);
+  const text = cleanText(b.text);
+  if (!text) return fail('empty', 400);
+  if ([...text].length > SUGGEST_MAX) return fail('too_long', 400);
+  const a = await authLite(req).catch(() => null);
+  // отправитель: аккаунт, а для гостей — хеш адреса (сам адрес не храним)
+  const ip = (context && context.ip) || req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for') || 'unknown';
+  const from = a ? a.key : 'ip_' + sha('ndn-suggest:' + ip).slice(0, 24);
+  const now = Date.now();
+  let soon = 0;
+  await mutateJSON(suggest(), 'all', (cur) => {
+    const list = freshOnly((cur && cur.list) || [], now);
+    const mine = list.filter((x) => x.s === from && now - x.at < DAY).sort((x, y) => x.at - y.at);
+    if (mine.length >= SUGGEST_PER_DAY) { soon = mine[0].at + DAY; return undefined; }
+    const item = { id: randomBytes(6).toString('base64url'), s: from, n: a ? a.name : null, t: text, at: now };
+    return { list: [item, ...list].slice(0, 1000) };
+  }, { create: true });
+  if (soon) return fail('suggest_soon', 429, { next: soon });
+  return json({ ok: true });
+}
+
 /* ---------- router ---------- */
-export async function socialHandler(req, route) {
+export async function socialHandler(req, route, context) {
   const m = req.method;
   if (route === 'comments' && m === 'GET') return listComments(req);
   if (route === 'comments' && m === 'POST') return postComment(req);
@@ -278,5 +359,8 @@ export async function socialHandler(req, route) {
   if (r && (m === 'GET' || m === 'HEAD')) return getAvatar(req, r[1]);
   if (route === 'player' && m === 'GET') return player(req);
   if (route === 'admin/delete-user' && m === 'POST') return deleteUser(req);
+  if (route === 'admin/promote' && m === 'POST') return promote(req);
+  if (route === 'suggestions' && m === 'GET') return listSuggestions(req);
+  if (route === 'suggestions' && m === 'POST') return postSuggestion(req, context);
   return null;
 }

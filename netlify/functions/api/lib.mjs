@@ -11,9 +11,26 @@ export const sessions = () => store('ndn-sessions');
 export const board = () => store('ndn-board');
 export const meta = () => store('ndn-meta');
 
-/* Модератор: может удалять комментарии и аккаунты */
-export const ADMIN_NAME = 'riverskyq';
-export const isAdminName = (name) => String(name || '').toLowerCase() === ADMIN_NAME;
+/*
+ * Модераторы: удаляют комментарии и аккаунты, читают предложку, назначают новых модераторов.
+ * ROOT_MODS — постоянные (их нельзя снять или удалить), остальные хранятся в ndn-meta/mods.
+ */
+export const ROOT_MODS = ['riverskyq', 'vitaincc'];
+export const MOD_PROMOTE_EVERY = 24 * 3600e3;    // один модератор может назначить нового раз в сутки
+
+export async function loadMods() {
+  const d = await meta().get('mods', { type: 'json' });
+  return { list: (d && d.list) || [], last: (d && d.last) || {} };
+}
+/** Множество ключей аккаунтов-модераторов. */
+export function modKeys(doc) {
+  const set = new Set(ROOT_MODS.map((n) => userKey(n)));
+  for (const m of doc.list) set.add(m.key);
+  return set;
+}
+export async function isModKey(key) {
+  return modKeys(await loadMods()).has(key);
+}
 
 /** Ссылка на аватарку; v — версия, чтобы картинку можно было кешировать навсегда. */
 export const avatarUrl = (key, ver) => (ver ? `/api/avatar/${key}?v=${ver}` : null);
