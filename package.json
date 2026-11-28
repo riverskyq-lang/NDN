@@ -1,0 +1,10 @@
+{
+  "name": "ndn-hub",
+  "private": true,
+  "version": "3.0.0",
+  "description": "НДН хаб: хаб с комментариями, шуточное казино «Не для нью» и лор чата — статика + Netlify Functions с Netlify Blobs",
+  "type": "module",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12"
+  }
+}

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<script>
+  // старые ссылки казино вида /#/room/КОД и /#/slots ведут теперь в /casino/
+  if (/^#\/./.test(location.hash)) location.replace('/casino/' + location.hash);
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="НДН хаб">
+<title>НДН хаб — «Не для нью»</title>
+<meta name="description" content="Всё про чат «Не для нью»: лор, шуточное казино и мнения о Жанне и НДН.">
+<meta property="og:title" content="НДН хаб — «Не для нью»">
+<meta property="og:description" content="Лор чата, шуточное казино и мнения о Жанне и НДН.">
+<meta property="og:image" content="/assets/img/og.jpg">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
+<link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
+<link rel="preload" href="/assets/fonts/ndn-display-800.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="/assets/hub.css">
+</head>
+<body>
+<div class="sky" aria-hidden="true">
+  <div class="sky__glow sky__glow--rojo"></div>
+  <div class="sky__glow sky__glow--oro"></div>
+  <div class="sky__glow sky__glow--vino"></div>
+  <div class="sky__grain"></div>
+</div>
+<div class="sig" aria-hidden="true">
+  <picture>
+    <source srcset="/assets/img/signature.webp" type="image/webp">
+    <img src="/assets/img/signature.png" alt="" width="1800" height="1178" decoding="async">
+  </picture>
+</div>
+
+<main class="hub">
+  <header class="hero">
+    <div class="logo-glass" role="img" aria-label="Логотип чата: «Не для нью» на скейте в стиле Vans">
+      <div class="logo-glass__fill"></div>
+      <div class="logo-glass__sheen"></div>
+    </div>
+    <h1 class="hero__kicker"><i aria-hidden="true"></i>НДН хаб</h1>
+  </header>
+
+  <nav class="doors" aria-label="Разделы">
+    <a class="door door--lore glass" href="/lore/">
+      <img class="door__pic" src="/assets/img/lore.jpg" alt="" width="68" height="68">
+      <span class="door__t"><b>Лор</b><span>Завет, люди, словарь и цифры чата</span></span>
+      <span class="door__go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span>
+    </a>
+    <a class="door door--casino glass" href="/casino/">
+      <img class="door__pic" src="/assets/img/avatar.jpg" alt="" width="68" height="68">
+      <span class="door__t"><b>Казино</b><span>Слоты, краш, дурак, тапалка и рейтинг</span></span>
+      <span class="door__go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span>
+    </a>
+  </nav>
+
+  <section class="talk glass" aria-labelledby="talk-title">
+    <h2 class="talk__title" id="talk-title">Тут можно оставить своё мнение о Жанне и/или НДН</h2>
+    <p class="talk__sub">Один комментарий раз в 30 дней. Аккаунт тот же, что в казино.</p>
+    <div class="composer" id="composer"><div class="composer__skel"></div></div>
+  </section>
+
+  <section class="feed" aria-labelledby="feed-title">
+    <div class="feed__head"><h3 id="feed-title">Мнения</h3><span id="feed-count"></span></div>
+    <ol class="feed__list" id="feed"></ol>
+    <button class="btn btn--glass more" id="more" type="button" hidden>Показать ещё</button>
+  </section>
+
+  <footer class="foot">
+    <p class="foot__motto">НДН — это любовь и рабство</p>
+    <p>Шуточный фан-проект чата «Не для нью».</p>
+  </footer>
+</main>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<input type="file" id="ava-file" accept="image/*" hidden>
+<script src="/assets/hub.js"></script>
+</body>
+</html>
