@@ -577,6 +577,20 @@
     });
   }
 
+  /* ---------- звук логотипа: каждое нажатие — проиграть один раз с начала ---------- */
+  const logoBtn = $('#logoBtn'), logoSound = $('#logoSound');
+  logoBtn.addEventListener('click', () => {
+    try {
+      logoSound.pause();
+      logoSound.currentTime = 0;
+      const p = logoSound.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
+    logoBtn.classList.remove('is-pop');
+    void logoBtn.offsetWidth;   // перезапуск анимации нажатия
+    logoBtn.classList.add('is-pop');
+  });
+
   /* ---------- события ---------- */
   $('#ava-file').addEventListener('change', (e) => {
     const f = e.target.files && e.target.files[0];

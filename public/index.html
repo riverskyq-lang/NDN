@@ -41,21 +41,27 @@
 
 <main class="hub">
   <header class="hero">
-    <div class="logo-glass" role="img" aria-label="Логотип чата: «Не для нью» на скейте в стиле Vans">
-      <div class="logo-glass__fill"></div>
-      <div class="logo-glass__sheen"></div>
-    </div>
+    <button class="logo-btn" id="logoBtn" type="button" aria-label="Логотип «Не для нью» — нажми, чтобы услышать звук">
+      <span class="logo-glass" aria-hidden="true">
+        <span class="logo-glass__fill"></span>
+        <span class="logo-glass__sheen"></span>
+      </span>
+    </button>
+    <audio id="logoSound" preload="auto">
+      <source src="/assets/sound/logo.m4a" type="audio/mp4">
+      <source src="/assets/sound/logo.mp3" type="audio/mpeg">
+    </audio>
     <h1 class="hero__kicker"><i aria-hidden="true"></i>НДН хаб</h1>
   </header>
 
   <nav class="doors" aria-label="Разделы">
     <a class="door door--lore glass" href="/lore/">
-      <img class="door__pic" src="/assets/img/lore.jpg" alt="" width="68" height="68">
+      <span class="door__art" style="--art:url(/assets/img/door-lore.png)" aria-hidden="true"><span class="door__fill"></span><span class="door__sheen"></span></span>
       <span class="door__t"><b>Лор</b><span>Узнайте о нас больше</span></span>
       <span class="door__go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span>
     </a>
     <a class="door door--casino glass" href="/casino/">
-      <img class="door__pic" src="/assets/img/avatar.jpg" alt="" width="68" height="68">
+      <span class="door__art door__art--casino" style="--art:url(/assets/img/door-casino.png)" aria-hidden="true"><span class="door__fill"></span><span class="door__sheen"></span></span>
       <span class="door__t"><b>Казино</b><span>Слоты, краш, дурак, тапалка и рейтинг</span></span>
       <span class="door__go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span>
     </a>

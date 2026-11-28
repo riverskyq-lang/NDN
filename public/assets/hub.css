@@ -58,7 +58,7 @@ input,textarea{font:inherit;color:inherit}
 }
 @keyframes sig-in{from{opacity:0;transform:translateY(7vh) rotate(-9deg) scale(.96)}}
 @media (min-width:900px){.sig img{width:min(92vw,1300px);opacity:.15}}
-@media (prefers-reduced-motion:reduce){.sky__glow,.sig img,.logo-glass__sheen{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.sky__glow,.sig img,.logo-glass__sheen,.door__sheen,.logo-btn.is-pop .logo-glass{animation:none!important}}
 
 /* ——— стекло ——— */
 .glass{
@@ -82,9 +82,13 @@ input,textarea{font:inherit;color:inherit}
 .hub{position:relative;z-index:1;width:var(--col);margin:0 auto;padding:calc(var(--safe-t) + 30px) 16px calc(var(--safe-b) + 40px)}
 
 .hero{text-align:center}
-.logo-glass{position:relative;width:min(100%,520px);margin:0 auto;aspect-ratio:900/429;
+.logo-btn{display:block;width:min(100%,520px);margin:0 auto;border-radius:40px;-webkit-touch-callout:none;user-select:none;cursor:pointer}
+.logo-btn:focus-visible{outline-offset:6px}
+.logo-btn.is-pop .logo-glass{animation:logo-pop .55s var(--spring)}
+@keyframes logo-pop{0%{transform:scale(1)}30%{transform:scale(.94) rotate(-1.5deg)}100%{transform:scale(1)}}
+.logo-glass{display:block;position:relative;width:100%;margin:0 auto;aspect-ratio:900/429;
   filter:drop-shadow(0 16px 28px rgba(0,0,0,.65)) drop-shadow(0 0 34px rgba(227,18,44,.22))}
-.logo-glass__fill,.logo-glass__sheen{position:absolute;inset:0;
+.logo-glass__fill,.logo-glass__sheen{display:block;position:absolute;inset:0;
   -webkit-mask:url(img/lore-logo.png) center/contain no-repeat;mask:url(img/lore-logo.png) center/contain no-repeat}
 .logo-glass__fill{background:linear-gradient(168deg,#fff 0%,rgba(255,250,246,.9) 38%,rgba(255,255,255,.74) 62%,rgba(255,246,236,.92) 100%)}
 .logo-glass__sheen{
@@ -104,8 +108,18 @@ input,textarea{font:inherit;color:inherit}
   transition:transform .25s var(--spring),background .2s ease}
 .door:active{transform:scale(.975)}
 @media (hover:hover){.door:hover{background:linear-gradient(175deg,rgba(255,255,255,.16),rgba(255,255,255,.07) 60%,rgba(255,255,255,.1))}}
-.door__pic{flex:none;width:68px;height:68px;border-radius:20px;object-fit:cover;
-  box-shadow:0 0 0 1px rgba(255,255,255,.16),0 10px 22px -10px rgba(0,0,0,.9)}
+/* картинки кнопок — белая графика без фона с тем же «жидким» блеском, что у логотипа */
+.door__art{flex:none;position:relative;width:86px;height:86px;margin:-8px -2px -8px -4px;
+  filter:drop-shadow(0 10px 16px rgba(0,0,0,.6)) drop-shadow(0 0 20px rgba(227,18,44,.28))}
+.door__art--casino{filter:drop-shadow(0 10px 16px rgba(0,0,0,.6)) drop-shadow(0 0 20px rgba(255,170,40,.26))}
+.door__fill,.door__sheen{position:absolute;inset:0;
+  -webkit-mask:var(--art) center/contain no-repeat;mask:var(--art) center/contain no-repeat}
+.door__fill{background:linear-gradient(168deg,#fff 0%,rgba(255,250,246,.9) 38%,rgba(255,255,255,.74) 62%,rgba(255,246,236,.92) 100%)}
+.door__sheen{
+  background:linear-gradient(112deg,transparent 0 38%,rgba(255,255,255,.95) 46%,rgba(255,226,170,.75) 49%,transparent 58% 100%);
+  background-size:260% 100%;background-position:120% 0;mix-blend-mode:screen;opacity:.85;
+  animation:sheen 9s ease-in-out 2.4s infinite}
+.door--casino .door__sheen{animation-delay:3.6s}
 .door__t{flex:1;min-width:0}
 .door__t b{display:block;font:800 34px/.95 var(--display);letter-spacing:-.006em}
 .door__t span{display:block;margin-top:5px;color:var(--ink-2);font-size:14.5px;line-height:1.35}
