@@ -45,11 +45,11 @@
   [headers.values]
     Content-Type = "application/manifest+json"
 
-# лор, как и раньше, не индексируется поисковиками
+# служебный API поисковикам не нужен
 [[headers]]
-  for = "/lore/*"
+  for = "/api/*"
   [headers.values]
-    X-Robots-Tag = "noindex, nofollow"
+    X-Robots-Tag = "noindex"
 
 [[headers]]
   for = "/lore/assets/*"

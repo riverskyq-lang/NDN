@@ -82,6 +82,13 @@ Netlify → сайт → **Site configuration → General → Site details → C
 (тогда анонимно), до 1000 символов и не больше трёх предложений в сутки с аккаунта или адреса.
 Модераторы в том же окне видят список. Предложения хранятся 7 дней (`SUGGEST_TTL` в `social.mjs`).
 
+## Поиск
+
+Все три страницы открыты для поисковиков: `public/robots.txt`, карта сайта `public/sitemap.xml`,
+описания и ключевые слова (ндн, не для нью, жанулька ндн, vitaincc, ndn hub, ndn casino, ндн хаб, ндн казино)
+в `<head>` каждой страницы. Чтобы сайт появился в выдаче быстрее, добавь его в Google Search Console
+и Яндекс Вебмастер и отправь там `https://ndn-hub.netlify.app/sitemap.xml`.
+
 ## Аватарки
 
 - Ставятся в профиле казино (нажать на аватарку) или в хабе (нажать на свою аватарку над полем комментария).
@@ -103,11 +110,11 @@ Netlify → сайт → **Site configuration → General → Site details → C
 | --- | --- |
 | Тексты и вид хаба | `public/index.html`, `public/assets/hub.css` |
 | Логика хаба (вход, комментарии, аватарки) | `public/assets/hub.js` |
-| Подпись на фоне хаба | `public/assets/img/signature.webp` и `.png` (белая на прозрачном) |
+| Подпись на фоне хаба | `public/assets/img/signature-bg.webp` и `.png` (поворот, свечение и прозрачность уже в картинке) |
 | Лимиты: 30 дней, 500 символов, 14 дней, 1 МБ | `netlify/functions/api/social.mjs`, вверху файла (и `MAX`/`COOLDOWN` в `hub.js` для подсказок) |
 | Постоянные модераторы | `ROOT_MODS` в `netlify/functions/api/lib.mjs` |
 | Дата основания для счётчика дней в лоре | `FOUNDED` в `public/lore/index.html` |
 | Казино | см. файлы в `public/casino/assets/js/`. Ссылки на лор и хаб — в `app.js` (`LORE_URL`, `HUB_URL`) |
 | Лор | `public/lore/index.html` (данные — объект `window.NDN`) |
 
-После правок фронтенда казино увеличь `CACHE` в `public/casino/sw.js` (сейчас `ndn-v7`), чтобы у установленных PWA обновился офлайн-кеш.
+После правок фронтенда казино увеличь `CACHE` в `public/casino/sw.js` (сейчас `ndn-v8`), чтобы у установленных PWA обновился офлайн-кеш.

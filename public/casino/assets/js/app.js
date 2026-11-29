@@ -41,7 +41,7 @@
           ${ic('chev')}
         </a>
         <a class="promo glass hub-cta" href="${HUB_URL}">
-          ${N.ico('chat', '#ff6b9a', 'cloud-ic')}
+          <span class="promo-art" aria-hidden="true"><span class="promo-art__fill"></span><span class="promo-art__sheen"></span></span>
           <div class="t"><b>НДН хаб</b><span>Мнения о Жанне и НДН</span></div>
           ${ic('chev')}
         </a>
@@ -63,6 +63,7 @@
       const cta = $('#lCloud', el);
       if (cta) cta.addEventListener('click', () => { N.haptic('light'); N.account.openAuth('register'); });
       $('#lLogo', el).addEventListener('click', (e) => eggLogo(e.currentTarget));
+      if (S.eggs.logo) eggSound(true);   // пасхалка уже найдена — подгружаем звук заранее
       $('#lNote', el).addEventListener('click', (e) => eggNote(e.currentTarget));
       offLobby = N.onBalance(() => {
         const t = $('#lTap', el);
@@ -79,9 +80,26 @@
   const pop = (node, cls) => { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); };
   const burstAt = (node, n) => { const r = node.getBoundingClientRect(); N.fx.burst(r.left + r.width / 2, r.top + r.height / 2, n); };
 
+  // звук логотипа: играет при каждом нажатии после того, как пасхалка найдена и монеты забраны
+  let eggSnd = null;
+  function eggSound(preloadOnly) {
+    if (!eggSnd) {
+      eggSnd = new Audio();
+      eggSnd.preload = 'auto';
+      eggSnd.src = eggSnd.canPlayType('audio/mp4') ? 'assets/sound/logo-egg.m4a' : 'assets/sound/logo-egg.mp3';
+    }
+    if (preloadOnly || !S.settings.sound) return;
+    try {
+      eggSnd.pause();
+      eggSnd.currentTime = 0;
+      const p = eggSnd.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
+  }
+
   function eggLogo(btn) {
     pop(btn, 'boing');
-    if (S.eggs.logo) return;
+    if (S.eggs.logo) { eggSound(); return; }
     S.eggs.logo = 1;
     N.addCoins(500);
     burstAt(btn, 40);

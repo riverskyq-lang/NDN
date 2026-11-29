@@ -1,5 +1,5 @@
 /* Service worker: сначала сеть, при офлайне — кеш. Обновления после деплоя подхватываются сразу. */
-const CACHE = 'ndn-v7';
+const CACHE = 'ndn-v8';
 const CORE = [
   './',
   'index.html',
@@ -20,6 +20,7 @@ const CORE = [
   'assets/img/tap.jpg',
   'assets/img/avatar.jpg',
   'assets/img/lore.jpg',
+  'assets/img/hub-art.png',
   'assets/img/apple-touch-icon.png',
   'assets/img/favicon-32.png',
 ];
