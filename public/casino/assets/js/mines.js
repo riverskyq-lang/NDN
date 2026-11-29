@@ -6,7 +6,7 @@
   const SIZE = 25, EDGE = 0.97;
 
   function multFor(k, m) {
-    let x = EDGE;
+    let x = N.luckRtp(EDGE); // удача котэка чуть поднимает множители
     for (let i = 0; i < k; i++) x *= (SIZE - i) / (SIZE - m - i);
     return Math.floor(x * 100) / 100;
   }

@@ -131,11 +131,21 @@ input,textarea{font:inherit;color:inherit}
 .door--casino{box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 22px 44px -24px rgba(0,0,0,.9),inset 0 0 40px -18px rgba(255,179,64,.55)}
 @media (min-width:560px){.doors{grid-template-columns:1fr 1fr}.door{min-height:112px}}
 
+/* ——— «Аккорды»: неприметная кнопка под дверями ——— */
+.chords{display:flex;align-items:center;gap:7px;width:max-content;margin:12px auto 0;padding:8px 14px 8px 11px;border-radius:999px;
+  font-size:13.5px;font-weight:600;color:var(--ink-3);background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09);
+  transition:color .2s ease,background .2s ease,transform .2s var(--spring)}
+.chords svg{width:16px;height:16px;color:#fff}
+.chords:active{transform:scale(.95)}
+@media (hover:hover){.chords:hover{color:var(--ink);background:rgba(255,255,255,.09)}}
+
 /* ——— мнения ——— */
 .talk{margin:30px 0 0;padding:20px 18px 18px;border-radius:30px}
 .talk__title{margin:0;font:800 clamp(30px,8.6vw,40px)/.98 var(--display);letter-spacing:-.006em;text-wrap:balance}
 .talk__sub{margin:10px 0 0;color:var(--ink-3);font-size:14px;line-height:1.4}
 .composer{margin-top:16px}
+.composer.is-swap > *{animation:fade-up .42s ease backwards}
+@keyframes fade-up{from{opacity:0;transform:translateY(6px)}}
 .composer__skel{height:120px;border-radius:20px;background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.09),rgba(255,255,255,.04));background-size:200% 100%;animation:skel 1.4s linear infinite}
 @keyframes skel{to{background-position:-200% 0}}
 
@@ -194,8 +204,9 @@ input,textarea{font:inherit;color:inherit}
 .feed__head h3{margin:0;font:800 24px/1 var(--display);letter-spacing:.002em}
 .feed__head span{color:var(--ink-3);font-size:13.5px}
 .feed__list{display:grid;gap:10px;margin:0;padding:0;list-style:none}
-.cmt{padding:14px 15px 13px;border-radius:22px;animation:cmt-in .45s var(--spring) both}
-@keyframes cmt-in{from{opacity:0;transform:translateY(10px) scale(.98)}}
+.cmt{padding:14px 15px 13px;border-radius:22px;animation:cmt-in .5s var(--spring) both;animation-delay:calc(var(--i,0) * 55ms)}
+.cmt.is-seen{animation:none}
+@keyframes cmt-in{from{opacity:0;transform:translateY(12px) scale(.98)}}
 .cmt__head{display:flex;align-items:center;gap:10px}
 .cmt__who{flex:1;min-width:0}
 .cmt__who b{font-size:15.5px;font-weight:650;word-break:break-word}
@@ -203,6 +214,19 @@ input,textarea{font:inherit;color:inherit}
 .pill{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:7px;font-size:11px;font-weight:750;vertical-align:2px;color:#1b0f00;background:var(--amber)}
 .pill--mod{color:var(--ink-3);font-weight:600;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
 .cmt__text{margin:10px 0 0;color:var(--ink);font-size:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.cmt__foot{display:flex;align-items:center;margin:8px -6px -4px}
+/* лайк: пустое сердечко-контур, при лайке плавно заливается белым */
+.like{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px 0 6px;border-radius:999px;color:var(--ink-3);
+  font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;transition:color .2s ease,background .2s ease}
+.like svg{width:22px;height:22px;overflow:visible}
+.like path{fill:#fff;fill-opacity:0;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;transition:fill-opacity .28s ease,stroke .2s ease}
+.like.is-on{color:#fff}
+.like.is-on path{fill-opacity:1;stroke:#fff}
+.like:active{background:rgba(255,255,255,.06)}
+.like.is-own{cursor:default;opacity:.7}
+.like__n:empty{display:none}
+.like.is-pop svg{animation:like-pop .5s var(--spring)}
+@keyframes like-pop{0%{transform:scale(1)}35%{transform:scale(1.32)}100%{transform:scale(1)}}
 .cmt__mod{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:11px;border-top:1px solid var(--line)}
 .mod-btn{padding:7px 12px;border-radius:999px;font-size:13px;font-weight:650;color:#ff8a80;background:rgba(255,69,58,.1);box-shadow:inset 0 0 0 1px rgba(255,69,58,.28)}
 .mod-btn:active{transform:scale(.96)}
@@ -272,4 +296,19 @@ input,textarea{font:inherit;color:inherit}
   .door--casino{box-shadow:inset 0 1px 0 rgba(255,255,255,.24),inset 0 0 40px -18px rgba(255,179,64,.55)}
   .door__art,.door__art--casino{filter:none}
   .logo-glass{filter:none}
+}
+
+/* ——— плавное появление страницы: только прозрачность и сдвиг, без фильтров ——— */
+.hero,.doors>.door,.chords,.talk,.feed__head,.foot{animation:rise .6s var(--spring) backwards}
+.doors>.door:nth-child(1){animation-delay:.06s}
+.doors>.door:nth-child(2){animation-delay:.12s}
+.chords{animation-delay:.18s}
+.talk{animation-delay:.2s}
+.feed__head{animation-delay:.26s}
+.foot{animation-delay:.3s}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+.more{transition:opacity .25s ease}
+@media (prefers-reduced-motion:reduce){
+  .hero,.doors>.door,.chords,.talk,.feed__head,.foot,.cmt,.composer.is-swap>*{animation:none!important}
+  .sheet,.toast,.like path{transition-duration:.01s!important}
 }

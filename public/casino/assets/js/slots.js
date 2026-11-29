@@ -123,7 +123,12 @@
     res.textContent = 'Крутим…';
     $('#paylines', root).innerHTML = '';
 
-    const grid = [0, 1, 2].map(() => [pick(), pick(), pick()]);
+    let grid = [0, 1, 2].map(() => [pick(), pick(), pick()]);
+    // удача котэка: пустой спин иногда перекручивается. Отдача слотов ≈95,5%, проигрышных спинов ≈76,4%
+    if (evaluate(grid).mult === 0) {
+      const p = (N.luckRtp(0.955) / 0.955 - 1) / 0.764;
+      if (p > 0 && N.rnd() < p) grid = [0, 1, 2].map(() => [pick(), pick(), pick()]);
+    }
     pending = { b, grid };
     const ch = cellH();
     let stopped = 0;

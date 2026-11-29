@@ -5,7 +5,9 @@
  *   POST /api/register     { username, password, save }       → { token, name, rev }
  *   POST /api/login        { username, password }             → { token, name, rev, save, device, ava }
  *   POST /api/logout       (auth)                             → { ok }
- *   GET  /api/save         (auth)                             → { name, rev, save, device, savedAt, ava }
+ *   POST /api/logout-all   (auth)                             → { ok, sessions } — выход на всех устройствах
+ *   POST /api/password     (auth) { old, password }           → { ok, sessions } — остальные сессии закрываются
+ *   GET  /api/save         (auth)                             → { name, rev, save, device, savedAt, ava, social, mod }
  *   PUT  /api/save         (auth) { save, rev, device }       → { rev } | 409 { rev, save, device }
  *   GET  /api/leaderboard  (auth — необязательно)             → { at, byBalance, byLevel, me }
  *   /api/rooms…            — см. rooms.mjs
@@ -13,14 +15,38 @@
  */
 import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
-  users, sessions, json, fail, ApiError, body, auth, sha, num, userKey, levelOf,
-  putBoard, loadBoard, avatarUrl, byBalanceSort, byLevelSort,
+  store, users, sessions, json, fail, ApiError, body, auth, sha, num, userKey, levelOf,
+  putBoard, loadBoard, avatarUrl, byBalanceSort, byLevelSort, mutateJSON, killSessions, isModKey,
 } from './lib.mjs';
 import { roomsHandler } from './rooms.mjs';
-import { socialHandler, nameLock, clearNameLock } from './social.mjs';
+import { socialHandler, nameLock, clearNameLock, socialStats } from './social.mjs';
 
 const SESSION_TTL = 180 * 24 * 3600e3;
 const NAME_RE = /^[A-Za-zА-Яа-яЁё0-9_.-]{3,20}$/;
+
+/* ---------- защита от подбора пароля: ndn-login → { f: [время неудачной попытки] } ---------- */
+const LOGIN_WINDOW = 15 * 60e3;      // окно в 15 минут
+const LOGIN_MAX_NAME = 5;            // неверных паролей на один ник
+const LOGIN_MAX_IP = 20;             // на один адрес (в мобильных сетях адрес бывает общий)
+const loginStore = () => store('ndn-login');
+const clientIp = (req, context) => (context && context.ip) || req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for') || 'unknown';
+const loginIds = (key, req, context) => [['n_' + key, LOGIN_MAX_NAME], ['ip_' + sha('ndn-login:' + clientIp(req, context)).slice(0, 24), LOGIN_MAX_IP]];
+const recent = (doc, t) => ((doc && doc.f) || []).filter((x) => t - x < LOGIN_WINDOW);
+
+async function loginBlocked(ids) {
+  const t = Date.now();
+  let until = 0;
+  for (const [id, max] of ids) {
+    const f = recent(await loginStore().get(id, { type: 'json' }), t);
+    if (f.length >= max) until = Math.max(until, f[f.length - max] + LOGIN_WINDOW);
+  }
+  return until;
+}
+async function loginFailed(ids) {
+  const t = Date.now();
+  await Promise.all(ids.map(([id]) =>
+    mutateJSON(loginStore(), id, (cur) => ({ f: [...recent(cur, t), t].slice(-40) }), { create: true }).catch(() => {})));
+}
 
 function hashPassword(password, salt) {
   return new Promise((resolve, reject) =>
@@ -66,17 +92,24 @@ async function register(req) {
   return json({ token, name, rev: 1 });
 }
 
-async function login(req) {
+async function login(req, context) {
   const b = await body(req);
   const name = String(b.username || '').trim();
   const password = String(b.password || '');
   if (!name || !password || name.length > 40 || password.length > 128) return fail('bad_credentials', 401);
   const key = userKey(name);
+  const ids = loginIds(key, req, context);
+  const blocked = await loginBlocked(ids);
+  if (blocked) return fail('login_limit', 429, { next: blocked });
   const user = await users().get(key, { type: 'json' });
   // считаем хеш даже для несуществующего ника, чтобы по времени ответа нельзя было угадать занятые ники
   const salt = user ? Buffer.from(user.salt, 'hex') : randomBytes(16);
   const hash = await hashPassword(password, salt);
-  if (!user || !timingSafeEqual(hash, Buffer.from(user.hash, 'hex'))) return fail('bad_credentials', 401);
+  if (!user || !timingSafeEqual(hash, Buffer.from(user.hash, 'hex'))) {
+    await loginFailed(ids);
+    return fail('bad_credentials', 401);
+  }
+  await loginStore().delete(ids[0][0]).catch(() => {});
   const token = await newSession(key, user.name, user.createdAt);
   return json({ token, name: user.name, rev: user.rev, save: user.save, device: user.device || '', ava: avatarUrl(key, user.ava) });
 }
@@ -87,11 +120,40 @@ async function logout(req) {
   return json({ ok: true });
 }
 
+async function logoutAll(req) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  const n = await killSessions(a.key);
+  return json({ ok: true, sessions: n });
+}
+
+async function changePassword(req, context) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  const b = await body(req);
+  const old = String(b.old || ''), password = String(b.password || '');
+  if (password.length < 6 || password.length > 128) return fail('bad_password', 400);
+  const ids = loginIds(a.key, req, context);
+  const blocked = await loginBlocked(ids);
+  if (blocked) return fail('login_limit', 429, { next: blocked });
+  const cur = await hashPassword(old.slice(0, 128), Buffer.from(a.user.salt, 'hex'));
+  if (!timingSafeEqual(cur, Buffer.from(a.user.hash, 'hex'))) {
+    await loginFailed(ids);
+    return fail('bad_old_password', 400);
+  }
+  const salt = randomBytes(16);
+  const hash = await hashPassword(password, salt);
+  await mutateJSON(users(), a.key, (u) => ({ ...u, salt: salt.toString('hex'), hash: hash.toString('hex') }));
+  const n = await killSessions(a.key, a.sid);
+  return json({ ok: true, sessions: n });
+}
+
 async function getSave(req) {
   const a = await auth(req);
   if (!a) return fail('unauthorized', 401);
   const u = a.user;
-  return json({ name: u.name, rev: u.rev, save: u.save, device: u.device || '', savedAt: u.savedAt, ava: avatarUrl(a.key, u.ava) });
+  const [social, mod] = await Promise.all([socialStats(a.key).catch(() => null), isModKey(a.key).catch(() => false)]);
+  return json({ name: u.name, rev: u.rev, save: u.save, device: u.device || '', savedAt: u.savedAt, ava: avatarUrl(a.key, u.ava), social, mod });
 }
 
 async function putSave(req) {
@@ -150,8 +212,10 @@ export default async (req, context) => {
   try {
     if (route === 'rooms' || route.startsWith('rooms/')) return await roomsHandler(req, route);
     if (route === 'register' && m === 'POST') return await register(req);
-    if (route === 'login' && m === 'POST') return await login(req);
+    if (route === 'login' && m === 'POST') return await login(req, context);
     if (route === 'logout' && m === 'POST') return await logout(req);
+    if (route === 'logout-all' && m === 'POST') return await logoutAll(req);
+    if (route === 'password' && m === 'POST') return await changePassword(req, context);
     if (route === 'save' && m === 'GET') return await getSave(req);
     if (route === 'save' && m === 'PUT') return await putSave(req);
     if (route === 'leaderboard' && m === 'GET') return await leaderboard(req);

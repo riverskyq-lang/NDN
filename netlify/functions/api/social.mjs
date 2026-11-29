@@ -4,19 +4,24 @@
  *   GET    /api/comments?before=AT&limit=N   (auth — необязательно) → { list, more, total, me }
  *   POST   /api/comments        (auth) { text }        → { comment, next }   | 429 { next }
  *   DELETE /api/comments/ID     (модератор)            → { ok }
+ *   POST   /api/comments/ID/like (auth) { on }        → { likes, liked }   — лайк (сердечко), свой нельзя
  *   PUT    /api/avatar          (auth) { image }       → { ava }             image — data:URL до 1 МБ
  *   DELETE /api/avatar          (auth)                 → { ava: null }
  *   GET    /api/avatar/KEY[?v=] → картинка
  *   GET    /api/player?name=N   → публичная статистика игрока (+ viewer — права смотрящего модератора)
- *   POST   /api/admin/delete-user (модератор) { name } → { ok, removedComments }
+ *   GET    /api/admin             (модератор)          → { me, mods, users, trash, log } — «Меню модератора»
+ *   POST   /api/admin/delete-user (модератор) { name } → { ok, removedComments } — аккаунт уходит в корзину на 14 дней
+ *   POST   /api/admin/restore     (модератор) { key }  → { ok, name }   — вернуть аккаунт из корзины
  *   POST   /api/admin/promote     (модератор) { name } → { ok, next }   | 429 { next } — раз в сутки
+ *   POST   /api/admin/demote      (riverskyq, vitaincc) { name } → { ok } — снять модератора
  *   GET    /api/suggestions       (модератор)          → { list }        — предложка за 7 дней
  *   POST   /api/suggestions       (кто угодно) { text } → { ok }         | 429 { next }
  */
 import { randomBytes } from 'node:crypto';
 import {
-  store, users, sessions, board, meta, json, fail, body, auth, authLite, num, sha, userKey, levelOf,
-  loadMods, modKeys, MOD_PROMOTE_EVERY, avatarUrl, mutateJSON, putBoard, loadBoard, dropBoardCache, byBalanceSort, byLevelSort,
+  store, users, board, meta, json, fail, body, auth, authLite, num, sha, userKey, levelOf,
+  loadMods, modKeys, MOD_PROMOTE_EVERY, ROOT_MODS, avatarUrl, mutateJSON, putBoard, loadBoard, dropBoardCache,
+  byBalanceSort, byLevelSort, killSessions, logMod,
 } from './lib.mjs';
 
 const DAY = 24 * 3600e3;
@@ -32,7 +37,7 @@ const SUGGEST_PER_DAY = 3;                  // с одного аккаунта 
 const comments = () => store('ndn-comments');     // один документ 'all' со списком (новые сверху)
 const cmeta = () => store('ndn-comment-meta');    // ключ аккаунта → { last } — когда писал в последний раз
 const avatars = () => store('ndn-avatars');       // ключ аккаунта → картинка
-const deleted = () => store('ndn-deleted');       // ключ аккаунта → { name, at } — удалённые ники
+const deleted = () => store('ndn-deleted');       // ключ аккаунта → { name, at, by, user?, … } — корзина удалённых аккаунтов
 const suggest = () => store('ndn-suggest');       // один документ 'all' со списком предложений
 
 /* ---------- блокировка ника после удаления ---------- */
@@ -40,7 +45,7 @@ export async function nameLock(key) {
   const d = await deleted().get(key, { type: 'json' });
   return d && Date.now() - d.at < NAME_LOCK ? d.at + NAME_LOCK : 0;
 }
-export const clearNameLock = (key) => deleted().delete(key);
+export const clearNameLock = (key) => Promise.all([deleted().delete(key), avatars().delete('x_' + key)]);
 
 /* ---------- комментарии ---------- */
 function cleanText(t) {
@@ -57,7 +62,20 @@ const commentView = (c, avaMap, a, mods) => ({
   ava: avatarUrl(c.k, avaMap.get(c.k)),
   mine: !!(a && a.key === c.k),
   mod: mods.has(c.k),
+  likes: (c.l || []).length,
+  liked: !!(a && c.l && c.l.includes(a.key)),
 });
+
+/** Для достижений в казино: сколько мнений написал аккаунт и сколько лайков на них собрал. */
+export async function socialStats(key) {
+  const doc = await comments().get('all', { type: 'json' });
+  let n = 0, likes = 0, given = 0;
+  for (const c of (doc && doc.list) || []) {
+    if (c.k === key) { n++; likes += (c.l || []).length; }
+    else if (c.l && c.l.includes(key)) given++;
+  }
+  return { comments: n, likes, given };
+}
 const promoteNext = (doc, key) => {
   const t = (doc.last[key] || 0) + MOD_PROMOTE_EVERY;
   return t > Date.now() ? t : 0;
@@ -131,15 +149,36 @@ async function requireMod(req) {
 }
 
 async function deleteComment(req, id) {
-  const [, err] = await requireMod(req);
+  const [a, err] = await requireMod(req);
   if (err) return err;
-  let found = false;
+  let found = null;
   await mutateJSON(comments(), 'all', (doc) => {
-    const list = doc.list.filter((c) => c.id !== id);
-    found = list.length !== doc.list.length;
-    return found ? { list } : undefined;
+    found = doc.list.find((c) => c.id === id) || null;
+    return found ? { list: doc.list.filter((c) => c.id !== id) } : undefined;
   });
-  return found ? json({ ok: true }) : fail('no_comment', 404);
+  if (!found) return fail('no_comment', 404);
+  await logMod(a.user.name, 'comment_delete', found.n, found.t);
+  return json({ ok: true });
+}
+
+async function likeComment(req, id) {
+  const a = await authLite(req);
+  if (!a) return fail('unauthorized', 401);
+  const b = await body(req);
+  const on = b.on !== false;
+  let res = null, err = null;
+  await mutateJSON(comments(), 'all', (doc) => {
+    const c = doc.list.find((x) => x.id === id);
+    if (!c) { err = 'no_comment'; return undefined; }
+    if (c.k === a.key) { err = 'own_comment'; return undefined; }
+    const l = (c.l || []).filter((k) => k !== a.key);
+    if (on) l.push(a.key);
+    res = { likes: l.length, liked: on };
+    if (l.length === (c.l || []).length && on === (c.l || []).includes(a.key)) return undefined; // ничего не поменялось
+    return { list: doc.list.map((x) => (x === c ? { ...c, l } : x)) };
+  });
+  if (err) return fail(err, err === 'no_comment' ? 404 : 400);
+  return json(res);
 }
 
 /* ---------- аватарки ---------- */
@@ -196,6 +235,13 @@ async function getAvatar(req, key) {
 }
 
 /* ---------- публичный профиль ---------- */
+// достижения игрока: { id: когда получено } → только корректные id
+function achOf(v) {
+  const out = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [id, t] of Object.entries(v).slice(0, 200)) if (/^[a-z0-9_]{1,24}$/.test(id)) out[id] = stamp(t) || 1;
+  return out;
+}
 const finite = (v) => (Number.isFinite(+v) && +v > 0 ? Math.min(+v, 1e9) : 0);
 const stamp = (v) => (Number.isFinite(+v) && +v > 1e12 && +v < Date.now() + 864e5 ? +v : 0); // метка времени в мс
 
@@ -240,6 +286,8 @@ async function player(req) {
     rankBalance, rankLevel, total: list.length,
     stats: { bets: num(st.bets), wagered: num(st.wagered), won: num(st.won), bestWin: num(st.bestWin), bestMult: finite(st.bestMult), byGame },
     tapper: { taps: num(T.taps), earned, cards },
+    ach: achOf(save.ach),
+    kotek: save.kotek && typeof save.kotek === 'object' ? { lvl: Math.max(1, Math.min(100, num(save.kotek.lvl, 100))) } : null,
     mod: mods.has(key),
     me: !!(a && a.key === key),
     viewer,
@@ -247,20 +295,7 @@ async function player(req) {
 }
 
 /* ---------- модерация ---------- */
-async function killSessions(key) {
-  const st = sessions();
-  const { blobs } = await st.list();
-  const now = Date.now();
-  let n = 0;
-  for (let i = 0; i < blobs.length; i += 50) {
-    await Promise.all(blobs.slice(i, i + 50).map(async (b) => {
-      const s = await st.get(b.key, { type: 'json' }).catch(() => null);
-      // заодно чистим протухшие сессии
-      if (!s || s.key === key || s.exp < now) { await st.delete(b.key); if (s && s.key === key) n++; }
-    }));
-  }
-  return n;
-}
+const TRASH_AVA = (key) => 'x_' + key;        // аватарка аккаунта, который лежит в корзине
 
 async function deleteUser(req) {
   const [a, err] = await requireMod(req);
@@ -270,23 +305,85 @@ async function deleteUser(req) {
   if (!name || name.length > 40) return fail('no_player', 404);
   const key = userKey(name);
   if (key === a.key) return fail('self', 400);
-  if (a.mods.has(key)) return fail('is_mod', 400);     // модераторы друг друга не удаляют
+  if (a.mods.has(key)) return fail('is_mod', 400);     // модераторов не удаляют
   const u = await users().get(key, { type: 'json' });
   if (!u) return fail('no_player', 404);
   const at = Date.now();
 
-  await deleted().setJSON(key, { name: u.name, at, by: a.user.name });
+  // аватарку перекладываем в корзину, чтобы её можно было вернуть
+  let hadAva = false;
+  const av = await avatars().getWithMetadata(key, { type: 'arrayBuffer' }).catch(() => null);
+  if (av && av.data) { await avatars().set(TRASH_AVA(key), av.data, { metadata: av.metadata || {} }); hadAva = true; }
+  const cm = await cmeta().get(key, { type: 'json' }).catch(() => null);
+
+  // комментарии автора и его лайки на чужих комментариях
+  let removed = [], liked = [];
+  await mutateJSON(comments(), 'all', (doc) => {
+    removed = doc.list.filter((c) => c.k === key);
+    liked = doc.list.filter((c) => c.k !== key && c.l && c.l.includes(key)).map((c) => c.id);
+    if (!removed.length && !liked.length) return undefined;
+    return { list: doc.list.filter((c) => c.k !== key).map((c) => (c.l && c.l.includes(key) ? { ...c, l: c.l.filter((k) => k !== key) } : c)) };
+  });
+
+  // корзина: всё, что нужно для восстановления, лежит 14 дней
+  await deleted().setJSON(key, { name: u.name, at, by: a.user.name, user: u, comments: removed, liked, cm: cm || null, ava: hadAva });
   await users().delete(key);
   await Promise.all([board().delete(key), avatars().delete(key), cmeta().delete(key)]);
-  let removed = 0;
-  await mutateJSON(comments(), 'all', (doc) => {
-    const list = doc.list.filter((c) => c.k !== key);
-    removed = doc.list.length - list.length;
-    return removed ? { list } : undefined;
-  });
   await dropBoardCache();
   const sessionsKilled = await killSessions(key);
-  return json({ ok: true, name: u.name, removedComments: removed, sessions: sessionsKilled, until: at + NAME_LOCK });
+  await logMod(a.user.name, 'user_delete', u.name);
+  return json({ ok: true, name: u.name, removedComments: removed.length, sessions: sessionsKilled, until: at + NAME_LOCK });
+}
+
+async function restoreUser(req) {
+  const [a, err] = await requireMod(req);
+  if (err) return err;
+  const b = await body(req);
+  const key = String(b.key || '');
+  if (!/^u_[A-Za-z0-9_-]{1,200}$/.test(key)) return fail('no_trash', 404);
+  const d = await deleted().get(key, { type: 'json' });
+  if (!d || !d.user || Date.now() - d.at >= NAME_LOCK) return fail('no_trash', 404);
+  const w = await users().setJSON(key, d.user, { onlyIfNew: true });
+  if (!w.modified) return fail('taken', 409);
+  await putBoard(key, d.user);
+  if (d.ava) {
+    const av = await avatars().getWithMetadata(TRASH_AVA(key), { type: 'arrayBuffer' }).catch(() => null);
+    if (av && av.data) { await avatars().set(key, av.data, { metadata: av.metadata || {} }); await avatars().delete(TRASH_AVA(key)); }
+  }
+  if (d.cm) await cmeta().setJSON(key, d.cm);
+  if ((d.comments && d.comments.length) || (d.liked && d.liked.length)) {
+    const back = new Set(d.liked || []);
+    await mutateJSON(comments(), 'all', (doc) => {
+      const list = ((doc && doc.list) || []).map((c) => (back.has(c.id) && !(c.l || []).includes(key) ? { ...c, l: [...(c.l || []), key] } : c));
+      const have = new Set(list.map((c) => c.id));
+      for (const c of d.comments || []) if (!have.has(c.id)) list.push(c);
+      list.sort((x, y) => y.at - x.at);
+      return { list: list.slice(0, COMMENTS_KEEP) };
+    }, { create: true });
+  }
+  await deleted().delete(key);
+  await dropBoardCache();
+  await logMod(a.user.name, 'user_restore', d.name);
+  return json({ ok: true, name: d.name });
+}
+
+/** Корзина: удалённые за 14 дней. Старые записи заодно вычищаются. */
+async function loadTrash() {
+  const st = deleted();
+  const { blobs } = await st.list();
+  const now = Date.now();
+  const out = [];
+  await Promise.all(blobs.map(async (bl) => {
+    const d = await st.get(bl.key, { type: 'json' }).catch(() => null);
+    if (!d) return;
+    if (now - d.at >= NAME_LOCK) {
+      await st.delete(bl.key);
+      await avatars().delete(TRASH_AVA(bl.key)).catch(() => {});
+      return;
+    }
+    out.push({ key: bl.key, name: d.name, at: d.at, by: d.by || null, until: d.at + NAME_LOCK, canRestore: !!d.user, comments: (d.comments || []).length });
+  }));
+  return out.sort((x, y) => y.at - x.at);
 }
 
 async function promote(req) {
@@ -310,7 +407,52 @@ async function promote(req) {
     return { list: [...doc.list, { key, name: u.name, by: a.user.name, at: now }], last: { ...doc.last, [a.key]: now } };
   }, { create: true });
   if (soon) return fail('promote_soon', 429, { next: soon });
+  await logMod(a.user.name, 'promote', u.name);
   return json({ ok: true, name: u.name, next: now + MOD_PROMOTE_EVERY });
+}
+
+const rootKeys = () => new Set(ROOT_MODS.map((n) => userKey(n)));
+
+async function demote(req) {
+  const [a, err] = await requireMod(req);
+  if (err) return err;
+  if (!rootKeys().has(a.key)) return fail('root_only', 403);
+  const b = await body(req);
+  const name = String(b.name || '').trim();
+  const key = userKey(name || '-');
+  if (rootKeys().has(key)) return fail('is_root', 400);
+  let gone = null;
+  await mutateJSON(meta(), 'mods', (cur) => {
+    const list = (cur && cur.list) || [];
+    gone = list.find((m) => m.key === key) || null;
+    return gone ? { list: list.filter((m) => m.key !== key), last: (cur && cur.last) || {} } : undefined;
+  }, { create: true });
+  if (!gone) return fail('not_mod', 400);
+  await logMod(a.user.name, 'demote', gone.name);
+  return json({ ok: true, name: gone.name });
+}
+
+/** Всё для «Меню модератора» одним запросом. */
+async function adminOverview(req) {
+  const [a, err] = await requireMod(req);
+  if (err) return err;
+  const roots = rootKeys();
+  const [boardData, trash, logDoc] = await Promise.all([loadBoard(true), loadTrash(), meta().get('modlog', { type: 'json' })]);
+  const mods = [
+    ...ROOT_MODS.map((n) => ({ name: (boardData.list.find((x) => x.key === userKey(n)) || {}).name || n, root: true })),
+    ...a.modDoc.list.filter((m) => !roots.has(m.key)).map((m) => ({ name: m.name, by: m.by, at: m.at, root: false })),
+  ];
+  const usersList = boardData.list
+    .map((x) => ({ name: x.name, level: x.level, levelName: x.levelName, balance: x.balance, ava: avatarUrl(x.key, x.ava), mod: a.mods.has(x.key), seen: x.at || 0 }))
+    .sort((x, y) => x.name.localeCompare(y.name, 'ru'));
+  return json({
+    me: { name: a.user.name, root: roots.has(a.key), promoteNext: promoteNext(a.modDoc, a.key) },
+    mods,
+    users: usersList,
+    trash,
+    log: ((logDoc && logDoc.list) || []).slice(0, 100),
+    now: Date.now(),
+  });
 }
 
 /* ---------- предложка ---------- */
@@ -353,13 +495,18 @@ export async function socialHandler(req, route, context) {
   if (route === 'comments' && m === 'POST') return postComment(req);
   let r = /^comments\/([A-Za-z0-9_-]{1,24})$/.exec(route);
   if (r && m === 'DELETE') return deleteComment(req, r[1]);
+  r = /^comments\/([A-Za-z0-9_-]{1,24})\/like$/.exec(route);
+  if (r && m === 'POST') return likeComment(req, r[1]);
   if (route === 'avatar' && m === 'PUT') return putAvatar(req);
   if (route === 'avatar' && m === 'DELETE') return deleteAvatar(req);
   r = /^avatar\/(u_[A-Za-z0-9_-]{1,200})$/.exec(route);
   if (r && (m === 'GET' || m === 'HEAD')) return getAvatar(req, r[1]);
   if (route === 'player' && m === 'GET') return player(req);
+  if (route === 'admin' && m === 'GET') return adminOverview(req);
   if (route === 'admin/delete-user' && m === 'POST') return deleteUser(req);
+  if (route === 'admin/restore' && m === 'POST') return restoreUser(req);
   if (route === 'admin/promote' && m === 'POST') return promote(req);
+  if (route === 'admin/demote' && m === 'POST') return demote(req);
   if (route === 'suggestions' && m === 'GET') return listSuggestions(req);
   if (route === 'suggestions' && m === 'POST') return postSuggestion(req, context);
   return null;

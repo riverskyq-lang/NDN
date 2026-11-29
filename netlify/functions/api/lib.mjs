@@ -110,19 +110,55 @@ export async function authLite(req) {
   return { sid, key: s.key, name: u.name };
 }
 
-/* ---------- уровни (та же формула и названия, что в tapper.js) ---------- */
+/* ---------- уровни (та же формула и названия, что в public/casino/assets/js/levels.js) ---------- */
 function nice(n) {
   if (n < 100) return Math.round(n);
   const m = Math.pow(10, Math.floor(Math.log10(n)) - 1);
   return Math.round(n / m) * m;
 }
 export const LEVEL_AT = Array.from({ length: 50 }, (_, i) => (i === 0 ? 0 : nice(3000 * Math.pow(1.42, i - 1))));
-export const levelName = (i) =>
-  i < 10 ? 'Нью' : i < 20 ? 'Чуть чуть нью' : i < 30 ? 'Почти не нью' : i < 40 ? 'Я котэк, ты котэк' : i < 45 ? 'Сильно скучаю' : 'фанат Виталии';
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+// [с какого уровня, по какой, название]; внутри группы номер римскими цифрами
+const LEVEL_GROUPS = [
+  [1, 4, 'Нью'], [5, 14, 'Зелёные записки'], [15, 19, 'Синяя гитара'], [20, 24, 'Хината'], [25, 29, 'Серые вансы'],
+  [30, 34, 'Почти лето'], [35, 39, 'Сильно скучаю'], [40, 44, 'Я котэк, ты котэк'], [45, 45, 'Не тру фан'],
+  [46, 49, 'Почти не нью'], [50, 50, 'Олд'],
+];
+export function levelName(i) {
+  const n = i + 1;
+  const g = LEVEL_GROUPS.find((x) => n >= x[0] && n <= x[1]) || LEVEL_GROUPS[LEVEL_GROUPS.length - 1];
+  return g[0] === g[1] ? g[2] : g[2] + ' ' + ROMAN[n - g[0]];
+}
+// пасхалка: на полпути от 32-го уровня к 33-му в рейтинге вместо названия показывается «Стрыкало»
+export const STRYK_AT = nice((LEVEL_AT[31] + LEVEL_AT[32]) / 2);
 export function levelOf(earned) {
   let i = 0;
   for (let k = 0; k < LEVEL_AT.length; k++) if (earned >= LEVEL_AT[k]) i = k;
-  return { level: i + 1, levelName: levelName(i) };
+  const stryk = i === 31 && earned >= STRYK_AT;
+  return { level: i + 1, levelName: stryk ? 'Стрыкало' : levelName(i) };
+}
+
+/* ---------- сессии ---------- */
+/** Удаляет все сессии аккаунта (кроме exceptSid) и заодно протухшие. Возвращает, сколько сессий аккаунта закрыто. */
+export async function killSessions(key, exceptSid = null) {
+  const st = sessions();
+  const { blobs } = await st.list();
+  const now = Date.now();
+  let n = 0;
+  for (let i = 0; i < blobs.length; i += 50) {
+    await Promise.all(blobs.slice(i, i + 50).map(async (b) => {
+      if (b.key === exceptSid) return;
+      const s = await st.get(b.key, { type: 'json' }).catch(() => null);
+      if (!s || s.key === key || s.exp < now) { await st.delete(b.key); if (s && s.key === key) n++; }
+    }));
+  }
+  return n;
+}
+
+/* ---------- журнал модерации: ndn-meta/modlog → { list: [{ at, by, act, target, note }] }, новые сверху ---------- */
+export async function logMod(by, act, target, note = '') {
+  const entry = { at: Date.now(), by, act, target, note: String(note || '').slice(0, 140) };
+  await mutateJSON(meta(), 'modlog', (cur) => ({ list: [entry, ...((cur && cur.list) || [])].slice(0, 300) }), { create: true }).catch(() => {});
 }
 
 /* ---------- рейтинг: общий кеш списка игроков ---------- */
@@ -134,9 +170,9 @@ export async function putBoard(key, user) {
   await board().setJSON(key, { name: user.name, balance: num(save.balance), earned, ...levelOf(earned), ava: user.ava || 0, at: Date.now() });
 }
 
-/** Все игроки рейтинга (кеш на 30 секунд). */
-export async function loadBoard() {
-  const cached = await meta().get('board', { type: 'json' });
+/** Все игроки рейтинга (кеш на 30 секунд; fresh — прочитать заново). */
+export async function loadBoard(fresh = false) {
+  const cached = fresh ? null : await meta().get('board', { type: 'json' });
   if (cached && Date.now() - cached.at < BOARD_TTL) return cached;
   const st = board();
   const { blobs } = await st.list();
@@ -145,9 +181,9 @@ export async function loadBoard() {
     const chunk = await Promise.all(blobs.slice(i, i + 50).map((b) => st.get(b.key, { type: 'json' }).then((v) => (v ? { ...v, key: b.key } : null))));
     chunk.forEach((v) => v && list.push({ ...v, ...levelOf(v.earned || 0) }));
   }
-  const fresh = { at: Date.now(), list };
-  await meta().setJSON('board', fresh);
-  return fresh;
+  const out = { at: Date.now(), list };
+  await meta().setJSON('board', out);
+  return out;
 }
 export const dropBoardCache = () => meta().delete('board');
 

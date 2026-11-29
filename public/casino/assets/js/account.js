@@ -19,6 +19,7 @@
   } catch (e) { device = 'nostorage'; }
 
   let status = auth ? 'idle' : 'guest';        // guest | idle | syncing | ok | error | offline
+  let social = null, isMod = false;            // с сервера вместе с сохранением: мнения/лайки в хабе, права модератора
   let lastPushed = '', lastPushAt = 0, pushing = false, pushT = 0;
   const subs = new Set();
   const setStatus = (s) => { status = s; subs.forEach((f) => { try { f(s); } catch (e) {} }); };
@@ -42,6 +43,11 @@
     self: 'Свой аккаунт так удалить нельзя',
     is_mod: 'Аккаунт модератора удалить нельзя',
     already_mod: 'Он уже модератор',
+    bad_old_password: 'Текущий пароль не подходит',
+    root_only: 'Снимать модераторов могут только riverskyq и vitaincc',
+    is_root: 'Постоянного модератора снять нельзя',
+    not_mod: 'Он уже не модератор',
+    no_trash: 'Этого аккаунта уже нет в корзине',
   };
   const inHours = (t) => {
     const m = Math.max(1, Math.ceil((t - Date.now()) / 60000));
@@ -51,6 +57,7 @@
   const errText = (e) => {
     if (e && e.code === 'name_locked' && e.data && e.data.until) return `Этот ник недавно удалили. Он освободится ${dateLong(e.data.until)}`;
     if (e && e.code === 'promote_soon' && e.data && e.data.next) return `Назначать модераторов можно раз в сутки — снова через ${inHours(e.data.next)}`;
+    if (e && e.code === 'login_limit' && e.data && e.data.next) return `Слишком много неверных паролей. Попробуй через ${inHours(e.data.next)}`;
     return ERR[e && e.code] || 'Что-то пошло не так';
   };
   function setAva(url) {
@@ -142,6 +149,8 @@
     try {
       const r = await api('GET', 'save');
       if (auth && (auth.ava || null) !== (r.ava || null)) setAva(r.ava);
+      social = r.social || null;
+      if (isMod !== !!r.mod) { isMod = !!r.mod; subs.forEach((f) => { try { f(status); } catch (e) {} }); }
       if (r.rev > sync.rev && r.device !== device) { adopt(r, 'Прогресс подтянут из облака'); return; }
       if (r.rev > sync.rev) { sync = { rev: r.rev, at: Date.now() }; writeLS(SYNC_KEY, sync); }
       lastPushed = '';
@@ -196,6 +205,55 @@
     writeLS(AUTH_KEY, null);
     writeLS(SYNC_KEY, null);
     N.wipe();
+    location.hash = '#/';
+    location.reload();
+  }
+
+  function changePassword() {
+    N.sheet({
+      html: `<h2>Смена пароля</h2><p>После смены на всех других устройствах аккаунт выйдет, здесь останешься.</p>
+        <form id="pwForm" class="auth-form" novalidate>
+          <input type="text" name="username" autocomplete="username" value="${esc(auth.name)}" hidden>
+          <label class="fld"><span>Текущий пароль</span><input id="pwOld" type="password" autocomplete="current-password" maxlength="128"></label>
+          <label class="fld"><span>Новый пароль</span><input id="pwNew" type="password" autocomplete="new-password" maxlength="128" placeholder="минимум 6 символов"></label>
+          <label class="fld"><span>Новый пароль ещё раз</span><input id="pwNew2" type="password" autocomplete="new-password" maxlength="128"></label>
+          <p class="auth-err" id="pwErr" role="alert"></p>
+          <button class="btn btn-primary block" id="pwGo" type="submit">Сменить пароль</button>
+        </form>`,
+      actions: [{ label: 'Отмена' }],
+      onOpen(wrap, close) {
+        const err = $('#pwErr', wrap), go = $('#pwGo', wrap);
+        $('#pwForm', wrap).addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const old = $('#pwOld', wrap).value, a = $('#pwNew', wrap).value, b = $('#pwNew2', wrap).value;
+          if (a.length < 6) { err.textContent = ERR.bad_password; N.haptic('error'); return; }
+          if (a !== b) { err.textContent = 'Новые пароли не совпадают'; N.haptic('error'); return; }
+          go.disabled = true; go.textContent = 'Секунду…'; err.textContent = '';
+          try {
+            const r = await api('POST', 'password', { old, password: a });
+            close(true);
+            N.toast(r.sessions ? `Пароль изменён. Вышли устройства: ${r.sessions}` : 'Пароль изменён', 'win');
+            N.haptic('success');
+          } catch (ex) {
+            if (ex.code === 'unauthorized') { close(null); expire(); return; }
+            err.textContent = errText(ex); N.haptic('error');
+            go.disabled = false; go.textContent = 'Сменить пароль';
+          }
+        });
+      },
+    });
+  }
+
+  async function logoutAll() {
+    const ok = await N.confirm('Выйти на всех устройствах?', 'Аккаунт выйдет везде, и здесь тоже. Прогресс сохранится в облаке — потом просто войди снова.', 'Выйти везде');
+    if (!ok) return;
+    await push(true);
+    try { await api('POST', 'logout-all', null, { timeout: 15000 }); }
+    catch (e) { if (e.code !== 'unauthorized') { N.toast(esc(errText(e)), 'lose long'); return; } }
+    writeLS(AUTH_KEY, null);
+    writeLS(SYNC_KEY, null);
+    N.wipe();
+    try { sessionStorage.setItem('ndn.msg', 'Ты вышел на всех устройствах'); } catch (e) {}
     location.hash = '#/';
     location.reload();
   }
@@ -291,6 +349,11 @@
           <div class="acc-actions">
             <button class="btn btn-glass" data-sync>Синхронизировать</button>
             <button class="btn btn-glass" data-logout>Выйти</button>
+          </div>
+          <div class="list glass acc-more">
+            ${isMod ? `<a class="row btn-row" href="#/mod">${N.ico('crown', '#ffd27a', 'ic')}<span class="t">Меню модератора<small>Игроки, модераторы, корзина, журнал, предложка</small></span>${ic('chev')}</a>` : ''}
+            <button class="row btn-row" data-pass>${N.ico('lock', '#7aa2ff', 'ic')}<span class="t">Сменить пароль</span>${ic('chev')}</button>
+            <button class="row btn-row" data-logout-all>${N.ico('logout', '#ff8a3d', 'ic')}<span class="t">Выйти на всех устройствах<small>Если вошёл где-то не у себя</small></span>${ic('chev')}</button>
           </div>`;
       }
     };
@@ -299,6 +362,8 @@
       if (a) { N.haptic('light'); openAuth(a.dataset.auth); return; }
       if (e.target.closest('[data-sync]')) { N.haptic('light'); pull(); return; }
       if (e.target.closest('[data-logout]')) logout();
+      if (e.target.closest('[data-pass]')) { N.haptic('light'); changePassword(); }
+      if (e.target.closest('[data-logout-all]')) logoutAll();
     });
     subs.add(draw);
     const iv = setInterval(draw, 15000);
@@ -355,6 +420,8 @@
     try {
       if (auth) await push();
       lbData = await api('GET', 'leaderboard');
+      const m = lbData.me;
+      if (m && lbData.total > 10 && (m.rankBalance <= 10 || m.rankLevel <= 10) && S.track) { S.track.flags.top10 = 1; if (N.ach) N.ach.soon(); }
     } catch (e) {
       lbData = { error: e.code === 'no_api' ? 'Рейтинг работает, когда сайт задеплоен на Netlify вместе с функциями (см. README).' : errText(e) };
     }
@@ -410,13 +477,15 @@
       </div>
       <h3 class="section-title">Статистика</h3>
       <div class="stats-grid">${items.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+      ${p.kotek ? `<div class="pl-kotek"><span class="pl-kotek__art" aria-hidden="true"></span><span>Котэк Хината · <b>ур. ${p.kotek.lvl}</b></span></div>` : ''}
+      ${N.ach ? N.ach.playerHtml(p.ach) : ''}
       ${games.length ? `<h3 class="section-title">Любимые игры</h3>
         <div class="list glass pl-games">${games.map(([g, x]) => {
           const pr = x.p - x.w;
           return `<div class="row"><span class="t">${GAME_NAME[g] || esc(g)}<small>${N.fmt(x.n)} ${x.n % 10 === 1 && x.n % 100 !== 11 ? 'ставка' : [2, 3, 4].includes(x.n % 10) && ![12, 13, 14].includes(x.n % 100) ? 'ставки' : 'ставок'}</small></span>
             <span class="r ${pr > 0 ? 'c-green' : pr < 0 ? 'muted' : ''}">${pr > 0 ? '+' : pr < 0 ? '−' : ''}${short(Math.abs(pr))}</span></div>`;
         }).join('')}</div>` : ''}
-      ${canBan ? `<div class="pl-mod"><p>Ты модератор. Можно назначить этого игрока модератором (раз в сутки) или удалить аккаунт вместе с прогрессом, аватаркой и комментариями — ник освободится через 14 дней.</p>
+      ${canBan ? `<div class="pl-mod"><p>Ты модератор. Можно назначить этого игрока модератором (раз в сутки) или удалить аккаунт. Удалённый аккаунт 14 дней лежит в корзине «Меню модератора» — оттуда его можно вернуть.</p>
         <button class="btn btn-glass block" type="button" data-promote ${promoteWait ? 'disabled' : ''}>${promoteWait ? `Назначить модератора — через ${inHours(promoteWait)}` : 'Сделать модератором'}</button>
         <button class="btn btn-red block" type="button" data-ban style="margin-top:8px">Удалить аккаунт</button></div>` : ''}`;
   }
@@ -439,18 +508,20 @@
             await api('POST', 'admin/promote', { name: p.name });
             N.toast(`<b>${esc(p.name)}</b> теперь модератор`, 'win');
             close(null);
+            if (N.current === 'mod') N.route();
           } catch (e) { N.toast(esc(errText(e)), 'lose long'); }
         });
         const ban = $('[data-ban]', box);
         if (ban) ban.addEventListener('click', async () => {
-          const ok = await N.confirm(`Удалить аккаунт ${esc(p.name)}?`, 'Пропадёт всё: прогресс, место в рейтинге, аватарка и комментарии в хабе. Ник можно будет занять снова только через 14 дней. Отменить нельзя.', 'Удалить');
+          const ok = await N.confirm(`Удалить аккаунт ${esc(p.name)}?`, 'Пропадут прогресс, место в рейтинге, аватарка и комментарии в хабе. 14 дней аккаунт лежит в корзине «Меню модератора» и его можно вернуть, потом ник освободится.', 'Удалить');
           if (!ok) return;
           try {
             await api('POST', 'admin/delete-user', { name: p.name });
             N.toast(`Аккаунт <b>${esc(p.name)}</b> удалён`, 'win');
             close(null);
             lbData = null;
-            lbLoad();
+            if (lbRoot) lbLoad();
+            if (N.current === 'mod') N.route();
           } catch (e) { N.toast(esc(errText(e)), 'lose long'); }
         });
       },
@@ -561,6 +632,8 @@
     init, openAuth, card, levelsSheet, api, errText, openPlayer, avatarMenu, ava,
     onChange: (f) => { subs.add(f); return () => subs.delete(f); },
     get user() { return auth ? auth.name : null; },
+    get social() { return social; },
+    get isMod() { return isMod; },
     get avatar() { return auth ? auth.ava || null : null; },
     get apiMissing() { return apiKnownMissing(); },
   };

@@ -3,10 +3,12 @@
 #   /casino/   — казино (public/casino/)
 #   /lore/     — лор (public/lore/)
 #   /api/*     — функция netlify/functions/api (аккаунты, рейтинг, столы, комментарии, аватарки)
-# Сборка не нужна: Netlify сам поставит зависимости из package.json и упакует функцию.
+# Сборки как таковой нет: Netlify сам поставит зависимости из package.json и упакует функцию.
+# netlify/build.mjs только ставит версию офлайн-кеша казино (sw.js) по номеру коммита.
 [build]
   publish = "public"
   functions = "netlify/functions"
+  command = "node netlify/build.mjs"
 
 [functions]
   node_bundler = "esbuild"
@@ -55,3 +57,33 @@
   for = "/lore/assets/*"
   [headers.values]
     Cache-Control = "public, max-age=604800"
+
+# картинки казино переехали в общую папку хаба (одинаковые файлы) — старые адреса ведут на новые
+[[redirects]]
+  from = "/casino/assets/img/og.jpg"
+  to = "/assets/img/og.jpg"
+  status = 301
+[[redirects]]
+  from = "/casino/assets/img/favicon-32.png"
+  to = "/assets/img/favicon-32.png"
+  status = 301
+[[redirects]]
+  from = "/casino/assets/img/apple-touch-icon.png"
+  to = "/assets/img/apple-touch-icon.png"
+  status = 301
+[[redirects]]
+  from = "/casino/assets/img/icon-192.png"
+  to = "/assets/img/icon-192.png"
+  status = 301
+[[redirects]]
+  from = "/casino/assets/img/icon-512.png"
+  to = "/assets/img/icon-512.png"
+  status = 301
+[[redirects]]
+  from = "/casino/assets/img/art-tap.png"
+  to = "/assets/img/door-casino.png"
+  status = 301
+[[redirects]]
+  from = "/casino/assets/img/art-lore.png"
+  to = "/assets/img/door-lore.png"
+  status = 301

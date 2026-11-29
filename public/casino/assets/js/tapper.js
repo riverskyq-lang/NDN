@@ -7,15 +7,10 @@
   const OFFLINE_CAP = 3 * 3600;          // офлайн-доход максимум за 3 часа
   const TURBO_MS = 15000, TURBO_CD = 30 * 60e3, REFILL_CD = 60 * 60e3;
 
-  // 50 уровней: 10 рангов × 5 ступеней. Формула порогов совпадает с серверной (netlify/functions/api).
-  // названия совпадают с серверными (netlify/functions/api/lib.mjs)
-  const levelName = (i) =>
-    i < 10 ? 'Нью' : i < 20 ? 'Чуть чуть нью' : i < 30 ? 'Почти не нью' : i < 40 ? 'Я котэк, ты котэк' : i < 45 ? 'Сильно скучаю' : 'фанат Виталии';
+  // 50 уровней — в levels.js (те же формула и названия, что на сервере)
+  const LV = self.NDN_LEVELS;
+  const LEVELS = LV.LEVELS;
   const LARP_AT = 40; // индекс 41-го уровня
-  const LEVELS = Array.from({ length: 50 }, (_, i) => ({
-    name: levelName(i),
-    at: i === 0 ? 0 : nice(3000 * Math.pow(1.42, i - 1)),
-  }));
 
   const CARDS = [
     { id: 'wine', i: 'wine', col: '#ffcf6b', name: 'Бокал белого', d: 'Для храбрости перед ставкой', c: 100, p: 40, lvl: 1 },
@@ -36,6 +31,8 @@
     return Math.round(n / m) * m;
   }
   const tapPower = () => T.tapLvl;
+  // сколько монет даёт тап: мультитап × турбо × бонус котэка
+  const tapGain = (tb) => Math.max(1, Math.round(tapPower() * (tb ? 5 : 1) * (N.kotek ? N.kotek.tapMult() : 1)));
   const energyMax = () => 1000 + 500 * (T.energyLvl - 1);
   const regen = () => 2 + T.regenLvl;
   const turboOn = () => Date.now() < T.turboUntil;
@@ -55,21 +52,32 @@
   const cardProfit = (c, L) => { let s = 0; for (let i = 0; i < L; i++) s += c.p * Math.pow(1.12, i); return Math.round(s); };
   const cardGain = (c, L) => Math.round(c.p * Math.pow(1.12, L));
   const cardCost = (c, L) => nice(c.c * Math.pow(1.55, L));
-  const rate = () => CARDS.reduce((s, c) => s + cardProfit(c, T.cards[c.id] || 0), 0);
-  function levelIndex() {
-    let i = 0;
-    for (let k = 0; k < LEVELS.length; k++) if (T.earned >= LEVELS[k].at) i = k;
-    return i;
-  }
+  const baseRate = () => CARDS.reduce((s, c) => s + cardProfit(c, T.cards[c.id] || 0), 0);
+  // доход в час сейчас — с бонусом котэка, если он сыт
+  const rate = () => Math.floor(baseRate() * (N.kotek ? N.kotek.incomeMult() : 1));
+  const levelIndex = () => LV.indexOf(T.earned);
+  const levelName = () => LV.nameOf(T.earned);
 
   /* ---------- фоновые начисления ---------- */
   let lastLevel = levelIndex();
   let offlineShown = false;
   function checkLevel() {
+    // кто уже прошёл мимо пасхального уровня раньше, получает его тихо
+    if (!S.eggs.stryk && T.earned >= LV.STRYK_AT && !LV.isStryk(T.earned)) { S.eggs.stryk = 1; N.save(); }
+    if (LV.isStryk(T.earned) && !S.eggs.stryk) {
+      S.eggs.stryk = 1;
+      N.save();
+      N.sheet({
+        html: `${N.bigIco('music', '#ffd27a')}<h2 class="center">Стрыкало</h2><p class="center">Пасхальный уровень между 32-м и 33-м. Его нет в списке, но пока ты здесь, в рейтинге у тебя написано «Стрыкало».</p>`,
+        actions: [{ label: 'Понятно', cls: 'btn-primary' }],
+      });
+      N.fx.burst(innerWidth / 2, innerHeight * 0.4, 120);
+      N.audio.big();
+    }
     const li = levelIndex();
     if (li > lastLevel) {
       lastLevel = li;
-      N.toast(`Уровень ${li + 1} · <b>${LEVELS[li].name}</b>`, 'win long');
+      N.toast(`Уровень ${li + 1} · <b>${levelName()}</b>`, 'win long');
       if (li >= LARP_AT && !T.larp) {
         T.larp = true;
         N.save();
@@ -89,10 +97,13 @@
     syncEnergy(t);
     if (!(dt > 0)) { T.last = t; return; }
     T.last = t;
-    const r = rate();
+    const r = baseRate();
     let gained = 0;
     if (r > 0) {
-      const e = (r / 3600) * Math.min(dt, OFFLINE_CAP) + (T.frac || 0);
+      // бонус котэка действует, пока он сыт: за долгий офлайн считаем среднее по времени
+      const span = Math.min(dt, OFFLINE_CAP);
+      const mult = N.kotek ? N.kotek.incomeMultOver(t - span * 1000, t) : 1;
+      const e = (r * mult / 3600) * span + (T.frac || 0);
       gained = Math.floor(e);
       T.frac = e - gained;
       if (gained > 0) {
@@ -157,7 +168,7 @@
         <button data-t="tap" class="${tab === 'tap' ? 'on' : ''}">Тапы и энергия</button>
       </div>
       <div class="upg-list" id="upgList"></div>
-      <p class="footnote">Пассивный доход капает, даже когда ты в слотах. Офлайн копится до 3 часов.</p>`;
+      <p class="footnote">Пассивный доход капает, даже когда ты в слотах. Офлайн копится до 3 часов. Сытый котэк добавляет к доходу и тапам.</p>`;
 
     const target = $('#tapTarget', el);
     target.addEventListener('pointerdown', onTap);
@@ -202,9 +213,9 @@
   function updateStats() {
     if (!root) return;
     const li = levelIndex(), L = LEVELS[li], nx = LEVELS[li + 1];
-    $('#tPow', root).textContent = '+' + tapPower() * (turboOn() ? 5 : 1);
+    $('#tPow', root).textContent = '+' + tapGain(turboOn());
     $('#tRate', root).innerHTML = `${coin()}+${short(rate())}`;
-    $('#tLvl', root).textContent = L.name;
+    $('#tLvl', root).textContent = levelName();
     $('#tLvlN', root).textContent = `ур. ${li + 1}`;
     if (nx) {
       const p = Math.max(0, Math.min(1, (T.earned - L.at) / (nx.at - L.at)));
@@ -235,7 +246,6 @@
     rs.textContent = t < T.refillReady ? `через ${N.clock(T.refillReady - t)}` : 'Готово';
     $('#bTurbo', root).disabled = turboOn() || t < T.turboReady;
     $('#bRefill', root).disabled = t < T.refillReady;
-    $('#tPow', root).textContent = '+' + tapPower() * (turboOn() ? 5 : 1);
     updateStats();
   }
 
@@ -253,7 +263,7 @@
       if (t - lastEmptyToast > 3000) { lastEmptyToast = t; N.toast('Энергия кончилась. Подожди или жми «Полный заряд»'); }
       return;
     }
-    const gain = tapPower() * (tb ? 5 : 1);
+    const gain = tapGain(tb);
     T.energy -= cost;
     S.balance += gain;
     T.earned += gain;
@@ -291,6 +301,7 @@
     if (turboOn() || t < T.turboReady) return;
     T.turboUntil = t + TURBO_MS;
     T.turboReady = t + TURBO_CD;
+    S.track.turbo = (S.track.turbo || 0) + 1;
     N.save();
     N.haptic('success'); N.audio.win();
     N.toast('Турбо: 15 секунд: ×5 и без расхода энергии', 'win');
@@ -384,6 +395,6 @@
 
   // доход в час по чужим карточкам (для статистики других игроков в рейтинге)
   const rateOf = (cards) => CARDS.reduce((s, c) => s + cardProfit(c, (cards && cards[c.id]) || 0), 0);
-  N.tapper = { tick, rate, rateOf, levelIndex, LEVELS, tapPower, energyMax };
-  N.view('tap', { title: 'Тапалка', mount, unmount });
+  N.tapper = { tick, rate, baseRate, rateOf, levelIndex, levelName, LEVELS, tapPower, tapGain, energyMax, CARDS, UPG };
+  N.view('tap', { title: 'Тапалка', tab: 'lobby', mount, unmount });
 })();

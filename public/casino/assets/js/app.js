@@ -18,7 +18,7 @@
   ];
   const GAME_NAME = { slots: 'Слоты', crash: 'Краш', mines: 'Минёр', plinko: 'Плинко', dice: 'Дайс', bj: 'Блэкджек', durak: 'Дурак' };
   const GAME_ICON = { bj: 'cards', durak: 'fan' };
-  const tapLine = () => `ур. ${N.tapper.levelIndex() + 1} · ${N.tapper.LEVELS[N.tapper.levelIndex()].name} · +${short(N.tapper.rate())} в час`;
+  const tapLine = () => `ур. ${N.tapper.levelIndex() + 1} · ${N.tapper.levelName()} · +${short(N.tapper.rate())} в час`;
 
   /* ---------- Лобби ---------- */
   let offLobby = null;
@@ -31,12 +31,12 @@
           <button class="hero-logo-btn" id="lLogo" type="button" aria-label="Не для нью"><img class="hero-logo" src="assets/img/logo.png" alt="" width="900" height="399" draggable="false"></button>
         </section>
         <a class="promo glass" href="#/tap">
-          <span class="promo-art" style="--art:url(/casino/assets/img/art-tap.png);--d:2s" aria-hidden="true"><span class="promo-art__fill"></span><span class="promo-art__sheen"></span></span>
+          <span class="promo-art" style="--art:url(/assets/img/door-casino.png);--d:2s" aria-hidden="true"><span class="promo-art__fill"></span><span class="promo-art__sheen"></span></span>
           <div class="t"><b>Тапалка</b><span id="lTap">${tapLine()}</span></div>
           ${ic('chev')}
         </a>
         <a class="promo glass" href="${LORE_URL}">
-          <span class="promo-art" style="--art:url(/casino/assets/img/art-lore.png);--d:3.2s" aria-hidden="true"><span class="promo-art__fill"></span><span class="promo-art__sheen"></span></span>
+          <span class="promo-art" style="--art:url(/assets/img/door-lore.png);--d:3.2s" aria-hidden="true"><span class="promo-art__fill"></span><span class="promo-art__sheen"></span></span>
           <div class="t"><b>Ознакомиться с лором</b><span>Музы, кош, біль</span></div>
           ${ic('chev')}
         </a>
@@ -174,6 +174,8 @@
       ['Тапов', fmt(T.taps)],
       ['Заработано тапалкой', short(T.earned)],
       ['Доход в час', '+' + short(N.tapper.rate())],
+      ['Котэк', 'ур. ' + S.kotek.lvl],
+      ['Достижений', N.ach.count() + ' из ' + N.ach.LIST.length],
     ];
     return items.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
   }
@@ -187,7 +189,7 @@
   N.view('profile', {
     title: 'Профиль',
     mount(el) {
-      const lvl = N.tapper.LEVELS[N.tapper.levelIndex()].name;
+      const lvl = N.tapper.levelName();
       const since = new Date(S.createdAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
       el.innerHTML = `
         <div class="ghead"><h1>Профиль</h1></div>
@@ -199,6 +201,8 @@
           </div>
         </div>
         <div id="pAcc" class="acc-wrap"></div>
+        <h2 class="section-title">Достижения</h2>
+        <div id="pAch">${N.ach.summaryHtml()}</div>
         <h2 class="section-title">Статистика</h2>
         <div class="stats-grid" id="pStats">${statsHtml()}</div>
         <h2 class="section-title">Последние ставки</h2>
@@ -240,8 +244,9 @@
         if (tm) return;
         tm = setTimeout(() => {
           tm = 0;
-          const s = $('#pStats', el), h = $('#pHist', el);
+          const s = $('#pStats', el), h = $('#pHist', el), a = $('#pAch', el);
           if (s) s.innerHTML = statsHtml();
+          if (a) a.innerHTML = N.ach.summaryHtml();
           if (h) h.innerHTML = historyHtml();
         }, 400);
       });

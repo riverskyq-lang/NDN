@@ -88,7 +88,11 @@
       plinko: { rows: 12, risk: 'medium' },
       dice: { target: 50, mode: 'under' },
       bonus: { wheelReady: 0, wheelRot: 0, momReady: 0, codes: [] },
-      eggs: { logo: 0, note: 0, note2: 0 }, // пасхалки в лобби, срабатывают один раз
+      eggs: { logo: 0, note: 0, note2: 0, stryk: 0 }, // пасхалки, срабатывают один раз
+      // котэк «Хината»: уровень, купленные и надетые вещи, сытость (часы на момент satAt), игрушка до toyUntil
+      kotek: { lvl: 1, own: {}, eq: { skin: '', head: '', body: '', acc: '' }, sat: 24, satAt: t, toyUntil: 0, pets: 0, feeds: 0 },
+      ach: {},                                  // достижения: { id: когда получено }
+      track: { winStreak: 0, loseStreak: 0, turbo: 0, flags: {}, fedDay: '', fedStreak: 0 }, // счётчики для достижений
     };
   }
   function merge(base, src) {
@@ -214,6 +218,17 @@
     emitBalance();
     save();
     if (payout > 0 && mult >= 10) celebrate(mult);
+    settleSubs.forEach((fn) => { try { fn({ game, bet, payout, mult }); } catch (e) { console.error(e); } });
+  }
+  const settleSubs = new Set();
+  const onSettle = (fn) => { settleSubs.add(fn); return () => settleSubs.delete(fn); };
+
+  /* ---------- удача котэка: срезает преимущество казино, но оно не опускается ниже 0,5% ---------- */
+  const luck = () => (NDN.kotek ? NDN.kotek.luck() : 0);
+  function luckRtp(base) {
+    const l = luck();
+    if (!(l > 0) || base >= 0.995) return base;
+    return Math.max(base, 1 - Math.max(0.005, (1 - base) * (1 - l)));
   }
 
   /* ---------- toasts ---------- */
@@ -354,6 +369,26 @@
       gem(step = 0) { tone(880 * Math.pow(1.06, step), 0.12, 'sine', 0.11, 0, 1760 * Math.pow(1.06, step)); },
       peg() { tone(1700 + rnd() * 700, 0.03, 'sine', 0.03); },
       coin() { tone(1320, 0.06, 'square', 0.04); tone(1980, 0.1, 'square', 0.04, 0.05); },
+      // мурчание котэка: низкий шум с пульсацией ~23 раза в секунду
+      purr() {
+        const c = get(); if (!c) return;
+        if (!noiseBuf) {
+          noiseBuf = c.createBuffer(1, c.sampleRate * 0.6, c.sampleRate);
+          const ch = noiseBuf.getChannelData(0);
+          for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+        }
+        const t = c.currentTime, d = 0.95;
+        const s = c.createBufferSource(), f = c.createBiquadFilter(), am = c.createGain(), g = c.createGain();
+        const lfo = c.createOscillator(), lg = c.createGain();
+        s.buffer = noiseBuf; s.loop = true;
+        f.type = 'lowpass'; f.frequency.value = 300;
+        am.gain.value = 0.5; lfo.frequency.value = 23; lg.gain.value = 0.5;
+        lfo.connect(lg); lg.connect(am.gain);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.1);
+        g.gain.setValueAtTime(0.9, t + d - 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        s.connect(f); f.connect(am); am.connect(g); g.connect(master);
+        s.start(t); lfo.start(t); s.stop(t + d + 0.05); lfo.stop(t + d + 0.05);
+      },
     };
   })();
 
@@ -528,7 +563,7 @@
   /* ---------- router ---------- */
   const views = {};
   let cur = null, curName = '';
-  const TABS = ['lobby', 'tap', 'top', 'bonus', 'profile'];
+  const TABS = ['lobby', 'kotek', 'top', 'bonus', 'profile'];
   function view(name, def) { views[name] = def; }
   function route() {
     let name = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'lobby';
@@ -567,7 +602,7 @@
     S, KEY, MIN_BET, isNew,
     $, $$, clamp, now, rnd, pick, fmt, short, fmtX, esc, ic, coin, ico, bigIco, sym, dur, clock,
     save, wipe, importRaw,
-    onBalance, emitBalance, addCoins, placeBet, refund, charge, settle, broke,
+    onBalance, emitBalance, addCoins, placeBet, refund, charge, settle, broke, onSettle, luck, luckRtp,
     toast, sheet, confirm: confirmSheet, audio, haptic, fx, celebrate,
     betControl, head, onRules, view, route,
     get current() { return curName; },

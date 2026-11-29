@@ -82,6 +82,7 @@
     is_mod: 'Аккаунт модератора удалить нельзя',
     self: 'Свой аккаунт так удалить нельзя',
     server: 'Ошибка сервера, попробуй позже',
+    own_comment: 'Свой комментарий лайкнуть нельзя',
   };
   const inHours = (t) => {
     const m = Math.max(1, Math.ceil((t - Date.now()) / 60000));
@@ -91,6 +92,7 @@
     if (e && e.code === 'name_locked' && e.data && e.data.until) return `Этот ник недавно удалили. Он освободится ${dateLong(e.data.until)}`;
     if (e && e.code === 'promote_soon' && e.data && e.data.next) return `Назначать модераторов можно раз в сутки — снова через ${inHours(e.data.next)}`;
     if (e && e.code === 'suggest_soon' && e.data && e.data.next) return `Не больше трёх предложений в сутки — снова через ${inHours(e.data.next)}`;
+    if (e && e.code === 'login_limit' && e.data && e.data.next) return `Слишком много неверных паролей. Попробуй через ${inHours(e.data.next)}`;
     return ERR[e && e.code] || 'Что-то пошло не так';
   }
   async function api(method, path, body, { timeout = 12000 } = {}) {
@@ -339,6 +341,8 @@
 
   function renderComposer() {
     const box = $('#composer');
+    // плавная смена содержимого формы (скелет → форма → «уже написал»)
+    box.classList.remove('is-swap'); void box.offsetWidth; box.classList.add('is-swap');
     if (!apiOk) {
       box.innerHTML = `<div class="wait"><b>Комментарии недоступны</b><span>${ERR.no_api}.</span></div>`;
       return;
@@ -421,15 +425,59 @@
   }
 
   /* ---------- лента ---------- */
-  function cmtHtml(c) {
+  const icHeart = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3S4.4 15.7 2.5 11.1C1.2 7.9 3.2 4.6 6.6 4.6c2.3 0 3.7 1.3 4.6 2.7.9-1.4 2.3-2.7 4.6-2.7 3.4 0 5.4 3.3 4.1 6.5-1.9 4.6-9.5 9.2-9.5 9.2Z"/></svg>';
+  function likeHtml(c) {
+    const n = c.likes || 0;
+    const label = c.mine ? `Лайков: ${n}` : c.liked ? 'Убрать лайк' : 'Лайкнуть';
+    return `<button class="like${c.liked ? ' is-on' : ''}${c.mine ? ' is-own' : ''}" data-like="${esc(c.id)}" type="button" aria-pressed="${c.liked ? 'true' : 'false'}" aria-label="${label}">${icHeart}<span class="like__n">${n || ''}</span></button>`;
+  }
+  const likeBusy = new Set();
+  async function toggleLike(btn) {
+    const id = btn.dataset.like;
+    const c = items.find((x) => x.id === id);
+    if (!c) return;
+    if (c.mine) { toast(ERR.own_comment); return; }
+    if (!auth || !me) { toast('Лайкать могут те, кто вошёл в аккаунт'); openAuth('login'); return; }
+    if (likeBusy.has(id)) return;
+    likeBusy.add(id);
+    const was = { liked: !!c.liked, likes: c.likes || 0 };
+    const paint = () => {
+      const b = $(`.like[data-like="${CSS.escape(id)}"]`);
+      if (!b) return;
+      b.classList.toggle('is-on', !!c.liked);
+      b.setAttribute('aria-pressed', c.liked ? 'true' : 'false');
+      b.setAttribute('aria-label', c.liked ? 'Убрать лайк' : 'Лайкнуть');
+      $('.like__n', b).textContent = c.likes || '';
+    };
+    // сразу показываем результат, сервер подтверждает
+    c.liked = !was.liked;
+    c.likes = Math.max(0, was.likes + (c.liked ? 1 : -1));
+    paint();
+    if (c.liked) { btn.classList.remove('is-pop'); void btn.offsetWidth; btn.classList.add('is-pop'); }
+    try {
+      const r = await api('POST', `comments/${encodeURIComponent(id)}/like`, { on: c.liked });
+      c.likes = r.likes;
+      c.liked = r.liked;
+    } catch (e) {
+      Object.assign(c, was);
+      if (e.code === 'unauthorized') { expire(); renderComposer(); }
+      toast(errText(e), true);
+    } finally {
+      likeBusy.delete(id);
+      paint();
+    }
+  }
+
+  function cmtHtml(c, i = 0) {
     const admin = me && me.admin;
-    return `<li class="cmt glass" data-id="${esc(c.id)}">
+    return `<li class="cmt glass" data-id="${esc(c.id)}" style="--i:${Math.min(i, 8)}">
       <div class="cmt__head">
         ${ava(c.name, c.ava)}
         <div class="cmt__who"><b>${esc(c.name)}</b>${c.mod ? '<span class="pill pill--mod">модератор</span>' : ''}${c.mine ? '<span class="pill">ты</span>' : ''}
           <time datetime="${new Date(c.at).toISOString()}" title="${esc(new Date(c.at).toLocaleString('ru-RU'))}">${ago(c.at)}</time></div>
       </div>
       <p class="cmt__text">${esc(c.text)}</p>
+      <div class="cmt__foot">${likeHtml(c)}</div>
       ${admin ? `<div class="cmt__mod">
         <button class="mod-btn" data-del="${esc(c.id)}" type="button">Удалить комментарий</button>
         ${c.mod ? '' : `<button class="mod-btn" data-ban="${esc(c.name)}" type="button">Удалить аккаунт</button>
@@ -443,7 +491,13 @@
     if (!items.length) {
       const msg = !apiOk ? 'Комментарии появятся, когда сайт будет работать на Netlify.' : loadErr ? 'Не получилось загрузить комментарии.' : 'Пока никто ничего не написал. Будь первым.';
       list.innerHTML = loading ? '' : `<li class="empty glass">${msg}</li>`;
-    } else list.innerHTML = items.map(cmtHtml).join('');
+    } else {
+      // анимация появления только у новых карточек, уже показанные не мигают
+      const seen = new Set($$('.cmt', list).map((x) => x.dataset.id));
+      let k = 0;
+      list.innerHTML = items.map((c) => cmtHtml(c, seen.has(c.id) ? 0 : k++)).join('');
+      if (seen.size) $$('.cmt', list).forEach((x) => { if (seen.has(x.dataset.id)) x.classList.add('is-seen'); });
+    }
     $('#more').hidden = !more;
   }
 
@@ -494,7 +548,7 @@
   }
   async function delUser(name) {
     const ok = await ask(`Удалить аккаунт ${esc(name)}?`,
-      'Пропадёт всё: прогресс и место в рейтинге казино, аватарка и все комментарии. Ник можно будет занять снова только через 14 дней. Отменить нельзя.',
+      'Пропадут прогресс и место в рейтинге казино, аватарка и все комментарии. 14 дней аккаунт лежит в корзине: вернуть его можно в «Меню модератора» в профиле казино. Потом ник освободится.',
       'Удалить аккаунт', { danger: true });
     if (!ok) return;
     try {
@@ -603,6 +657,8 @@
     if (a) { openAuth(a.dataset.auth); return; }
     if (t.closest('#logout')) { logout(); return; }
     if (t.closest('#avaBtn')) { changeAvatar(); return; }
+    const lk = t.closest('[data-like]');
+    if (lk) { toggleLike(lk); return; }
     const d = t.closest('[data-del]');
     if (d) { delComment(d.dataset.del); return; }
     const b = t.closest('[data-ban]');

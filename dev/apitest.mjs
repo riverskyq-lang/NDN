@@ -135,4 +135,95 @@ sg = await call('GET', 'suggestions', null, VI); assert.equal(sg.data.list.lengt
 assert.equal((await call('POST', 'suggestions', { text: 'снова можно' })).status, 200);
 log('suggestions: anyone can send (3/day), only mods read, kept 7 days');
 
+// ---------- лайки ----------
+c = await call('GET', 'comments', null, V);
+const kc = c.data.list.find((x) => x.name === 'kapchuk');
+const KC = re.data.token;
+let lk = await call('POST', `comments/${kc.id}/like`, { on: true }, V);
+assert.equal(lk.status, 200); assert.deepEqual(lk.data, { likes: 1, liked: true });
+lk = await call('POST', `comments/${kc.id}/like`, { on: true }, V); assert.equal(lk.data.likes, 1); // второй лайк не считается
+assert.equal((await call('POST', `comments/${kc.id}/like`, { on: true }, KC)).data.error, 'own_comment');
+assert.equal((await call('POST', `comments/${kc.id}/like`, { on: true })).status, 401);
+assert.equal((await call('POST', `comments/${kc.id}/like`, { on: true }, A)).data.likes, 2);
+c = await call('GET', 'comments', null, V); assert.equal(c.data.list.find((x) => x.id === kc.id).liked, true);
+c = await call('GET', 'comments', null, KC); assert.equal(c.data.list.find((x) => x.id === kc.id).likes, 2); assert.equal(c.data.list.find((x) => x.id === kc.id).liked, false);
+lk = await call('POST', `comments/${kc.id}/like`, { on: false }, A); assert.deepEqual(lk.data, { likes: 1, liked: false });
+sv = await call('GET', 'save', null, KC); assert.deepEqual(sv.data.social, { comments: 1, likes: 1, given: 0 });
+log('likes: one per user, not own, unlike, social stats in save');
+
+// ---------- защита входа, смена пароля, выход везде ----------
+for (let i = 0; i < 5; i++) assert.equal((await call('POST', 'login', { username: 'prostoy', password: 'wrong' + i })).status, 401);
+let lg = await call('POST', 'login', { username: 'prostoy', password: 'secret6' });
+assert.equal(lg.status, 429); assert.equal(lg.data.error, 'login_limit'); assert.ok(lg.data.next > Date.now());
+const ls = globalThis.__BLOBS__.get('ndn-login');
+for (const [, vv] of ls) { const d = JSON.parse(vv.buf); d.f = d.f.map((t) => t - 16 * 60e3); vv.buf = Buffer.from(JSON.stringify(d)); }
+lg = await call('POST', 'login', { username: 'prostoy', password: 'secret6' }); assert.equal(lg.status, 200);
+const P1 = plain.data.token, P2 = lg.data.token;
+assert.equal((await call('POST', 'password', { old: 'nope', password: 'newpass1' }, P2)).data.error, 'bad_old_password');
+let pw = await call('POST', 'password', { old: 'secret6', password: 'newpass1' }, P2);
+assert.equal(pw.status, 200); assert.equal(pw.data.sessions, 1);
+assert.equal((await call('GET', 'save', null, P1)).status, 401);   // другое устройство вышло
+assert.equal((await call('GET', 'save', null, P2)).status, 200);   // текущее осталось
+assert.equal((await call('POST', 'login', { username: 'prostoy', password: 'secret6' })).status, 401);
+const P3 = (await call('POST', 'login', { username: 'prostoy', password: 'newpass1' })).data.token;
+const la = await call('POST', 'logout-all', null, P3); assert.equal(la.data.sessions, 2);
+assert.equal((await call('GET', 'save', null, P2)).status, 401); assert.equal((await call('GET', 'save', null, P3)).status, 401);
+log('login limit 5/15 min, password change kills other sessions, logout-all');
+
+// ---------- меню модератора: снятие, корзина, журнал ----------
+assert.equal((await call('GET', 'admin', null, P3)).status, 401);
+const PT = (await call('POST', 'login', { username: 'prostoy', password: 'newpass1' })).data.token;
+assert.equal((await call('GET', 'admin', null, PT)).status, 403);
+assert.equal((await call('POST', 'admin/demote', { name: 'kapchuk' }, V)).data.error, 'root_only');
+assert.equal((await call('POST', 'admin/demote', { name: 'vitaincc' }, A)).data.error, 'is_root');
+assert.equal((await call('POST', 'admin/demote', { name: 'kapchuk' }, A)).status, 200);
+assert.equal((await call('POST', 'admin/demote', { name: 'kapchuk' }, A)).data.error, 'not_mod');
+c = await call('GET', 'comments', null, KC); assert.equal(c.data.me.admin, false);
+let ov = await call('GET', 'admin', null, V);
+assert.equal(ov.status, 200); assert.equal(ov.data.me.root, false);
+assert.deepEqual(ov.data.mods.map((m) => m.name).sort(), ['riverskyq', 'vitaincc', 'Виталия'].sort());
+assert.ok(ov.data.users.some((u) => u.name === 'prostoy'));
+// корзина: удаляем kapchuk (с аватаркой, комментарием и лайком) и возвращаем
+const pc = await call('POST', 'comments', { text: 'мнение простого' }, PT);
+await call('POST', `comments/${pc.data.comment.id}/like`, { on: true }, KC);
+await call('PUT', 'avatar', { image: 'data:image/png;base64,' + png1x1 }, KC);
+const dk = await call('POST', 'admin/delete-user', { name: 'kapchuk' }, V); assert.equal(dk.status, 200);
+c = await call('GET', 'comments'); assert.equal(c.data.list.find((x) => x.id === pc.data.comment.id).likes, 0);
+ov = await call('GET', 'admin', null, A);
+const tr = ov.data.trash.find((x) => x.name === 'kapchuk');
+assert.ok(tr && tr.canRestore && tr.comments === 1 && tr.by === 'Виталия');
+assert.equal((await call('POST', 'admin/restore', { key: tr.key }, PT)).status, 403);
+const rs = await call('POST', 'admin/restore', { key: tr.key }, A); assert.equal(rs.status, 200); assert.equal(rs.data.name, 'kapchuk');
+assert.equal((await call('POST', 'admin/restore', { key: tr.key }, A)).data.error, 'no_trash');
+const KC2 = (await call('POST', 'login', { username: 'kapchuk', password: 'other1' })).data.token;
+assert.ok(KC2);
+c = await call('GET', 'comments', null, KC2);
+assert.ok(c.data.list.some((x) => x.name === 'kapchuk' && x.text === 'я вернулся'));
+assert.equal(c.data.list.find((x) => x.id === pc.data.comment.id).liked, true);
+assert.equal(c.data.me.next > Date.now(), true);  // срок «раз в 30 дней» вернулся вместе с аккаунтом
+assert.equal((await call('GET', c.data.me.ava.slice(5))).status, 200);
+lb = await call('GET', 'leaderboard'); assert.ok(lb.data.byBalance.some((x) => x.name === 'kapchuk'));
+ov = await call('GET', 'admin', null, A);
+assert.ok(!ov.data.trash.some((x) => x.name === 'kapchuk'));
+assert.deepEqual(ov.data.log.slice(0, 3).map((x) => x.act), ['user_restore', 'user_delete', 'demote']);
+assert.ok(ov.data.log.some((x) => x.act === 'promote') && ov.data.log.some((x) => x.act === 'comment_delete'));
+log('mod menu: demote (root only), trash + restore with comments/likes/avatar, log');
+
+// ---------- уровни: сервер и клиент совпадают ----------
+const { levelOf, STRYK_AT, LEVEL_AT } = await import('../netlify/functions/api/lib.mjs');
+const vm = await import('node:vm');
+const fs = await import('node:fs');
+const ctx = { self: {} };
+vm.runInNewContext(fs.readFileSync(new URL('../public/casino/assets/js/levels.js', import.meta.url), 'utf8'), ctx);
+const CL = ctx.self.NDN_LEVELS;
+assert.equal(CL.STRYK_AT, STRYK_AT);
+for (let i = 0; i < 50; i++) {
+  assert.equal(CL.LEVELS[i].at, LEVEL_AT[i]);
+  for (const e of [LEVEL_AT[i], LEVEL_AT[i] + 1]) assert.equal(CL.nameOf(e), levelOf(e).levelName);
+}
+assert.equal(CL.nameOf(STRYK_AT), 'Стрыкало'); assert.equal(CL.nameOf(STRYK_AT - 1), 'Почти лето III');
+assert.deepEqual([0, 4, 13, 14, 44, 45, 49].map((i) => levelOf(LEVEL_AT[i]).levelName),
+  ['Нью I', 'Зелёные записки I', 'Зелёные записки X', 'Синяя гитара I', 'Не тру фан', 'Почти не нью I', 'Олд']);
+log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == client');
+
 log('ALL API TESTS PASSED');

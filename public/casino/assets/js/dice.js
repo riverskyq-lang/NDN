@@ -94,7 +94,9 @@
     rolling = true;
     ui();
     const r = Math.floor(N.rnd() * 10000) / 100;
-    const win = mode === 'under' ? r < target : r > target;
+    // удача котэка чуть расширяет выигрышную зону: отдача EDGE% → до 99,5%
+    const k = N.luckRtp(EDGE / 100) / (EDGE / 100);
+    const win = mode === 'under' ? r < target * k : r > 100 - (100 - target) * k;
     const m = mult();
     pending = { b, r, m: win ? m : 0, pay: win ? Math.floor(b * m) : 0 };
     const el = $('#dRoll', root), mark = $('#dMark', root);

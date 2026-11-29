@@ -22,6 +22,18 @@
       high: [1000, 130, 26, 9, 4, 2, 0.2, 0.2, 0.2, 0.2, 0.2, 2, 4, 9, 26, 130, 1000],
     },
   };
+  // вероятность переброса проигрышного шарика, чтобы отдача стала N.luckRtp(база)
+  function luckReroll(rows, risk) {
+    const m = TABLE[rows][risk];
+    let c = 1, e0 = 0;
+    const P = m.map((_, i) => { if (i) c = (c * (rows - i + 1)) / i; return c / Math.pow(2, rows); });
+    m.forEach((x, i) => (e0 += P[i] * x));
+    const target = N.luckRtp(e0);
+    if (target <= e0) return 0;
+    let d = 0;
+    m.forEach((x, i) => { if (x < 1) d += P[i] * (e0 - x); });
+    return d > 0 ? Math.min(1, (target - e0) / d) : 0;
+  }
   const RISKS = [['low', 'Низкий'], ['medium', 'Средний'], ['high', 'Высокий']];
   const SEG = 118; // мс на ряд
   const MAX_BALLS = 25;
@@ -132,8 +144,11 @@
     const b = bet.value;
     if (!N.placeBet('plinko', b)) return;
     N.haptic('light');
-    const ks = [0];
-    for (let r = 0; r < rows; r++) ks.push(ks[r] + (N.rnd() < 0.5 ? 0 : 1));
+    const path = () => { const a = [0]; for (let r = 0; r < rows; r++) a.push(a[r] + (N.rnd() < 0.5 ? 0 : 1)); return a; };
+    let ks = path();
+    // удача котэка: шарик из лунки с множителем меньше ×1 иногда бросается заново (отдача — до 99,5%)
+    const pr = luckReroll(rows, risk);
+    if (pr > 0 && TABLE[rows][risk][ks[rows]] < 1 && N.rnd() < pr) ks = path();
     const k = ks[rows];
     balls.push({ ks, k, bet: b, mult: TABLE[rows][risk][k], t0: performance.now(), seg: -1, jitter: (N.rnd() - 0.5) * L.s * 0.3 });
     opts();

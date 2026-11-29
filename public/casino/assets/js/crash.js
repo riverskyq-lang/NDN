@@ -9,9 +9,10 @@
   const multAt = (t) => Math.exp(K * t);
   const timeFor = (m) => Math.log(m) / K;
   // P(краш ≥ x) = 0.97 / x → отдача 97% при любой стратегии
+  // удача котэка поднимает отдачу (N.luckRtp), но не выше 99,5%
   function genCrash() {
     const r = N.rnd();
-    const c = 0.97 / (1 - r);
+    const c = N.luckRtp(0.97) / (1 - r);
     return Math.max(1, Math.min(CAP, Math.floor(c * 100) / 100));
   }
 
