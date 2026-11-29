@@ -102,7 +102,17 @@ Netlify → сайт → **Site configuration → General → Site details → C
 
 ## Локальный запуск
 
-С функциями: `npx netlify-cli dev` из корня проекта. Хаб откроется на `/`, казино на `/casino/`, лор на `/lore/`.
+Быстрый стенд без установки пакетов: настоящая функция плюс заглушка Netlify Blobs в памяти (папка `dev/`):
+
+```bash
+npm run test:api        # проверки API
+npm run dev             # http://localhost:8899 — хаб /, казино /casino/, лор /lore/
+npm run seed            # тестовые аккаунты (пароль secret1), пока запущен стенд
+```
+
+С настоящим Netlify: `npx netlify-cli dev`.
+
+Инструкции для Claude (как устроен проект и что нельзя ломать) — в `CLAUDE.md`.
 
 ## Что где менять
 

@@ -6,5 +6,10 @@
   "type": "module",
   "dependencies": {
     "@netlify/blobs": "^11.1.12"
+  },
+  "scripts": {
+    "dev": "node --import ./dev/register.mjs dev/server.mjs",
+    "seed": "node dev/seed.mjs",
+    "test:api": "node --import ./dev/register.mjs dev/apitest.mjs"
   }
 }
