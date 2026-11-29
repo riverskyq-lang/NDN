@@ -31,17 +31,17 @@
           <button class="hero-logo-btn" id="lLogo" type="button" aria-label="Не для нью"><img class="hero-logo" src="assets/img/logo.png" alt="" width="900" height="399" draggable="false"></button>
         </section>
         <a class="promo glass" href="#/tap">
-          <img src="assets/img/avatar.jpg" alt="">
+          <span class="promo-art" style="--art:url(/casino/assets/img/art-tap.png);--d:2s" aria-hidden="true"><span class="promo-art__fill"></span><span class="promo-art__sheen"></span></span>
           <div class="t"><b>Тапалка</b><span id="lTap">${tapLine()}</span></div>
           ${ic('chev')}
         </a>
         <a class="promo glass" href="${LORE_URL}">
-          <img src="assets/img/lore.jpg" alt="">
+          <span class="promo-art" style="--art:url(/casino/assets/img/art-lore.png);--d:3.2s" aria-hidden="true"><span class="promo-art__fill"></span><span class="promo-art__sheen"></span></span>
           <div class="t"><b>Ознакомиться с лором</b><span>Музы, кош, біль</span></div>
           ${ic('chev')}
         </a>
         <a class="promo glass hub-cta" href="${HUB_URL}">
-          <span class="promo-art" aria-hidden="true"><span class="promo-art__fill"></span><span class="promo-art__sheen"></span></span>
+          <span class="promo-art" style="--art:url(/casino/assets/img/hub-art.png);--d:4.4s" aria-hidden="true"><span class="promo-art__fill"></span><span class="promo-art__sheen"></span></span>
           <div class="t"><b>НДН хаб</b><span>Мнения о Жанне и НДН</span></div>
           ${ic('chev')}
         </a>

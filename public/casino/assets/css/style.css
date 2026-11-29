@@ -1715,12 +1715,12 @@ button.lb-row:active { background: var(--fill); }
 /* компактные промо-кнопки: иконки 52 px, как картинки */
 .cloud-ic, .cloud-ic.ico { width: 52px; height: 52px; border-radius: 15px; }
 .cloud-ic.ico svg { width: 24px; height: 24px; }
-/* кроссовки на кнопке «НДН хаб» — белая графика без фона с блеском, как логотип */
+/* картинки промо-кнопок (тапалка, лор, хаб) — белая графика без фона с блеском, как логотип; та же, что в хабе */
 .promo-art { position: relative; flex: none; width: 52px; height: 52px; }
 .promo-art__fill, .promo-art__sheen { position: absolute; inset: 0;
-  -webkit-mask: url(../img/hub-art.png) center/contain no-repeat; mask: url(../img/hub-art.png) center/contain no-repeat; }
+  -webkit-mask: var(--art) center/contain no-repeat; mask: var(--art) center/contain no-repeat; }
 .promo-art__fill { background: linear-gradient(168deg, #fff 0%, rgba(255, 250, 246, .9) 38%, rgba(255, 255, 255, .74) 62%, rgba(255, 246, 236, .92) 100%); }
 .promo-art__sheen { background: linear-gradient(112deg, transparent 0 38%, rgba(255, 255, 255, .95) 46%, rgba(255, 226, 170, .75) 49%, transparent 58% 100%);
-  background-size: 260% 100%; background-position: 120% 0; mix-blend-mode: screen; opacity: .85; animation: promo-sheen 9s ease-in-out 2s infinite; }
+  background-size: 260% 100%; background-position: 120% 0; mix-blend-mode: screen; opacity: .85; animation: promo-sheen 9s ease-in-out var(--d, 2s) infinite; }
 @keyframes promo-sheen { 0% { background-position: 120% 0; } 38%, 100% { background-position: -60% 0; } }
 @media (prefers-reduced-motion: reduce) { .promo-art__sheen { animation: none; } }
