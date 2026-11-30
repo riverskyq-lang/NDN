@@ -155,7 +155,7 @@
           <span></span>${mins.map((m) => `<span class="sb-h">${m} мин</span>`).join('')}
           ${mults.map((mu) => `<span class="sb-m">×${mu}</span>${mins.map((mi) => {
             const b = cat.boosts.find((x) => x.mult === mu && x.min === mi);
-            return b ? `<button class="sb-buy" data-sb="${b.id}">⭐ ${b.stars}</button>` : '<span></span>';
+            return b ? `<button class="sb-buy lg-btn" data-sb="${b.id}">${ic('starf')}${b.stars}</button>` : '<span></span>';
           }).join('')}`).join('')}
         </div>
         ${TG.active ? '' : '<p class="center sb-note">Оплата звёздами откроется в Telegram</p>'}`,

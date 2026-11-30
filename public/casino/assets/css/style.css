@@ -1840,12 +1840,23 @@ button.lb-row:active { background: var(--fill); }
 .sb-grid { display: grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 8px; align-items: center; margin-top: 12px; }
 .sb-h { text-align: center; font-size: 12.5px; font-weight: 650; color: var(--muted); }
 .sb-m { font-size: 17px; font-weight: 800; padding-right: 4px; font-variant-numeric: tabular-nums; }
-.sb-buy { height: 42px; border-radius: 14px; font-weight: 700; font-size: 14.5px; color: #1b1000;
-  background: linear-gradient(160deg, #ffe08a, #ffb340); box-shadow: 0 6px 18px -8px rgba(255, 179, 64, .8); transition: transform .15s var(--spring); }
+.sb-buy { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; border-radius: 15px; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; transition: transform .15s var(--spring); }
 .sb-buy:active { transform: scale(.94); }
-.sb-note { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.sb-note { margin-top: 16px !important; font-size: 12.5px; color: var(--muted); }
 .kt-buys { display: flex; flex-direction: column; gap: 6px; flex: none; }
-.upg .buy.star { color: #1b1000; background: linear-gradient(160deg, #ffe08a, #ffb340); box-shadow: 0 6px 18px -8px rgba(255, 179, 64, .8); }
 .kt-item.is-star { box-shadow: inset 0 0 0 1px rgba(255, 210, 122, .3), inset 0 1px 0 rgba(255, 255, 255, .1); }
 .mod-setup { margin-top: 10px; gap: 8px; }
 .mod-setup svg { width: 18px; height: 18px; }
+
+/* кнопки оплаты звёздами — liquid glass: прозрачное стекло с бликом, белая звезда и белые цифры */
+.lg-btn, .upg .buy.lg-btn { position: relative; isolation: isolate; overflow: hidden; color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .17) 0%, rgba(255, 255, 255, .06) 52%, rgba(255, 255, 255, .1) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 -1px 0 rgba(255, 255, 255, .1), inset 0 0 0 1px rgba(255, 255, 255, .16),
+    0 10px 24px -14px rgba(0, 0, 0, .9); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .lg-btn, .upg .buy.lg-btn { -webkit-backdrop-filter: blur(14px) saturate(170%); backdrop-filter: blur(14px) saturate(170%); }
+}
+.lg-btn::before { content: ''; position: absolute; z-index: -1; left: 1px; right: 1px; top: 1px; height: 48%; border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, 0)); pointer-events: none; }
+.lg-btn svg { width: 15px; height: 15px; flex: none; color: #fff; }
+.lg-btn:active { transform: scale(.94); }

@@ -380,7 +380,7 @@
       <div class="em" style="--c:#ffb340">${ic('rocket')}</div>
       <div class="t"><b>Уровень ${K.lvl + 1}</b><span><span class="gain">+${String(LVL_INC).replace('.', ',')}% к доходу</span>${next ? ` · следующая вещь на ур. ${next.lvl}` : ''}</span></div>
       <div class="kt-buys"><button class="buy" data-kt="up:" data-cost="${cost}">${coin()}${short(cost)}</button>
-      <button class="buy star" data-kt="starlvl:">⭐ ${starLvlPrice()}</button></div>
+      <button class="buy star lg-btn" data-kt="starlvl:" aria-label="Уровень за ${starLvlPrice()} звёзд">${ic('starf')}${starLvlPrice()}</button></div>
     </div>`;
     refreshAfford();
   }
@@ -408,7 +408,7 @@
       const locked = !own && !it.star && (it.ach || K.lvl < it.lvl);
       let btn;
       if (own) btn = `<button class="buy ${on ? 'worn' : ''}" data-kt="wear:${it.id}">${on ? 'Снять' : 'Надеть'}</button>`;
-      else if (it.star) btn = `<button class="buy star" data-kt="star:${it.id}">⭐ ${(N.stars && N.stars.itemPrice(it.id)) || ''}</button>`;
+      else if (it.star) btn = `<button class="buy star lg-btn" data-kt="star:${it.id}" aria-label="Купить за звёзды">${ic('starf')}${(N.stars && N.stars.itemPrice(it.id)) || ''}</button>`;
       else if (it.ach) btn = `<button class="buy" disabled>${ic('trophy')}</button>`;
       else btn = `<button class="buy" data-kt="buy:${it.id}" data-cost="${price(it)}" ${locked ? 'disabled' : ''}>${coin()}${short(price(it))}</button>`;
       const sub = own ? (on ? 'Надето' : 'Куплено') : it.star ? 'Эксклюзив за звёзды Telegram' : it.ach ? `За достижение «${esc((N.ach && N.ach.name(it.ach)) || '')}»` : locked ? `Откроется на ${it.lvl} уровне` : 'Можно купить';
