@@ -7,7 +7,7 @@
  *   POST /api/logout       (auth)                             → { ok }
  *   POST /api/logout-all   (auth)                             → { ok, sessions } — выход на всех устройствах
  *   POST /api/password     (auth) { old, password }           → { ok, sessions } — остальные сессии закрываются
- *   GET  /api/save         (auth)                             → { name, rev, save, device, savedAt, ava, social, mod }
+ *   GET  /api/save         (auth)                             → { name, rev, save, device, savedAt, ava, social, mod, shop: { pending, tg } }
  *   PUT  /api/save         (auth) { save, rev, device }       → { rev } | 409 { rev, save, device }
  *   GET  /api/leaderboard  (auth — необязательно)             → { at, byBalance, byLevel, me }
  *   /api/rooms…            — см. rooms.mjs
@@ -16,12 +16,12 @@
 import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   store, users, sessions, json, fail, ApiError, body, auth, sha, num, userKey, levelOf,
-  putBoard, loadBoard, avatarUrl, byBalanceSort, byLevelSort, mutateJSON, killSessions, isModKey,
+  putBoard, loadBoard, avatarUrl, byBalanceSort, byLevelSort, mutateJSON, killSessions, isModKey, newSession,
 } from './lib.mjs';
 import { roomsHandler } from './rooms.mjs';
 import { socialHandler, nameLock, clearNameLock, socialStats } from './social.mjs';
+import { tgHandler, shopState } from './tg.mjs';
 
-const SESSION_TTL = 180 * 24 * 3600e3;
 const NAME_RE = /^[A-Za-zА-Яа-яЁё0-9_.-]{3,20}$/;
 
 /* ---------- защита от подбора пароля: ndn-login → { f: [время неудачной попытки] } ---------- */
@@ -62,12 +62,6 @@ function cleanSave(save) {
   return s;
 }
 
-async function newSession(key, name, createdAt) {
-  const token = randomBytes(32).toString('base64url');
-  // uc — дата создания аккаунта: если ник удалят и займут заново, старая сессия не подойдёт
-  await sessions().setJSON(sha(token), { key, name, uc: createdAt, exp: Date.now() + SESSION_TTL });
-  return token;
-}
 
 /* ---------- аккаунты ---------- */
 async function register(req) {
@@ -152,8 +146,10 @@ async function getSave(req) {
   const a = await auth(req);
   if (!a) return fail('unauthorized', 401);
   const u = a.user;
-  const [social, mod] = await Promise.all([socialStats(a.key).catch(() => null), isModKey(a.key).catch(() => false)]);
-  return json({ name: u.name, rev: u.rev, save: u.save, device: u.device || '', savedAt: u.savedAt, ava: avatarUrl(a.key, u.ava), social, mod });
+  const [social, mod, shop] = await Promise.all([
+    socialStats(a.key).catch(() => null), isModKey(a.key).catch(() => false), shopState(a.key, u).catch(() => null),
+  ]);
+  return json({ name: u.name, rev: u.rev, save: u.save, device: u.device || '', savedAt: u.savedAt, ava: avatarUrl(a.key, u.ava), social, mod, shop });
 }
 
 async function putSave(req) {
@@ -220,6 +216,7 @@ export default async (req, context) => {
     if (route === 'save' && m === 'PUT') return await putSave(req);
     if (route === 'leaderboard' && m === 'GET') return await leaderboard(req);
     if (route === 'health') return json({ ok: true });
+    if (route === 'shop' || route.startsWith('shop/') || route.startsWith('tg/')) return await tgHandler(req, route);
     const social = await socialHandler(req, route, context);
     if (social) return social;
     return fail('not_found', 404);

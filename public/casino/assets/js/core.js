@@ -93,6 +93,7 @@
       kotek: { lvl: 1, own: {}, eq: { skin: '', head: '', body: '', acc: '' }, sat: 24, satAt: t, toyUntil: 0, pets: 0, feeds: 0 },
       ach: {},                                  // достижения: { id: когда получено }
       track: { winStreak: 0, loseStreak: 0, turbo: 0, flags: {}, fedDay: '', fedStreak: 0 }, // счётчики для достижений
+      boost: { m: 1, until: 0, queue: [] },     // мультитап за звёзды: множитель, до какого времени, очередь
     };
   }
   function merge(base, src) {

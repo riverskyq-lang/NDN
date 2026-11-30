@@ -1,0 +1,179 @@
+/* Покупки за звёзды Telegram: мультитап на время, уровень котэка, эксклюзивные вещи котэка.
+   Цены и проверка оплаты — на сервере (netlify/functions/api/tg.mjs). Оплаченное лежит на сервере, пока казино его
+   не заберёт (POST /api/shop/claim) — каждая покупка выдаётся ровно один раз.
+   Мультитап: S.boost = { m: множитель, until: до какого времени, queue: [{ m, ms }] } — купленные подряд идут по очереди. */
+(() => {
+  'use strict';
+  const N = NDN, S = N.S;
+  const { $, $$, esc, ic } = N;
+  const TG = window.NDN_TG || { active: false, openInvoice: (u) => { window.open(u, '_blank'); return Promise.resolve('external'); }, haptic() {} };
+
+  if (!S.boost || typeof S.boost !== 'object') S.boost = { m: 1, until: 0, queue: [] };
+  if (!Array.isArray(S.boost.queue)) S.boost.queue = [];
+
+  // запасные цены, пока не пришёл каталог с сервера (сервер всё равно считает сам)
+  let cat = {
+    items: { stargaze: 400, neon: 250, starcrown: 350, nenew: 300, zhguitar: 500, starcollar: 150 },
+    boosts: [[5, 5, 30], [5, 10, 38], [5, 20, 50], [10, 5, 40], [10, 10, 55], [10, 20, 80], [15, 5, 50], [15, 10, 70], [15, 20, 110], [20, 5, 60], [20, 10, 90], [20, 20, 140]]
+      .map(([mult, min, stars]) => ({ id: `boost_${mult}_${min}`, mult, min, stars })),
+    bot: true,
+  };
+  let loaded = false;
+  async function load() {
+    if (loaded) return cat;
+    try {
+      const d = await N.account.api('GET', 'shop');
+      if (d && d.ok) { cat = d; loaded = true; }
+    } catch (e) {}
+    return cat;
+  }
+  const itemPrice = (id) => cat.items[id] || '';
+
+  /* ---------- мультитап ---------- */
+  function boostTick() {
+    const B = S.boost, t = Date.now();
+    if (B.until > t || !B.queue.length) return;
+    const next = B.queue.shift();
+    B.m = next.m;
+    B.until = t + next.ms;
+    N.save();
+  }
+  const boostMult = () => { boostTick(); return S.boost.until > Date.now() ? S.boost.m : 1; };
+  const boostLeft = () => Math.max(0, S.boost.until - Date.now());
+  function addBoost(m, min) {
+    boostTick();
+    const ms = min * 60e3;
+    // такой же множитель уже идёт — просто продлеваем, иначе ставим в очередь
+    if (S.boost.until > Date.now() && S.boost.m === m) S.boost.until += ms;
+    else if (S.boost.until > Date.now()) S.boost.queue.push({ m, ms });
+    else { S.boost.m = m; S.boost.until = Date.now() + ms; }
+  }
+  const mmss = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  function boostText() {
+    const left = boostLeft();
+    if (!left) return '';
+    const q = S.boost.queue.length;
+    return `×${S.boost.m} · ещё ${mmss(left)}${q ? ` · в очереди ${q}` : ''}`;
+  }
+
+  /* ---------- покупка ---------- */
+  const ERR = {
+    no_bot: 'Магазин звёзд ещё не подключён',
+    kotek_max: 'Хината уже на максимальном уровне',
+    no_product: 'Такого товара больше нет',
+    telegram: 'Telegram не ответил, попробуй ещё раз',
+  };
+  let busy = false;
+  async function buy(product) {
+    if (busy) return;
+    if (!N.account.user) {
+      N.toast('Покупки за звёзды — только с аккаунтом: так они не потеряются');
+      N.account.openAuth('register');
+      return;
+    }
+    busy = true;
+    N.haptic('light');
+    try {
+      await N.account.syncNow();                 // сервер должен знать текущий уровень котэка
+      const r = await N.account.api('POST', 'shop/invoice', { product });
+      const status = await TG.openInvoice(r.url);
+      if (status === 'paid') {
+        TG.haptic('success');
+        N.toast('Оплачено ⭐ Зачисляем…', 'win');
+        await claimSoon();
+      } else if (status === 'external') {
+        N.toast('Счёт открылся в Telegram. Оплати и вернись сюда — покупка придёт сама', 'long');
+      } else if (status === 'failed') {
+        N.toast('Оплата не прошла', 'lose');
+      }
+    } catch (e) {
+      N.toast(esc(ERR[e.code] || N.account.errText(e)), 'lose long');
+    } finally {
+      busy = false;
+    }
+  }
+
+  /* ---------- выдача оплаченного ---------- */
+  let claiming = false;
+  async function claim() {
+    if (claiming || !N.account.user) return 0;
+    claiming = true;
+    try {
+      const r = await N.account.api('POST', 'shop/claim');
+      const items = (r && r.items) || [];
+      if (!items.length) return 0;
+      const got = [];
+      for (const it of items) {
+        let m = /^boost_(\d+)_(\d+)$/.exec(it.p);
+        if (m) { addBoost(+m[1], +m[2]); got.push(`мультитап ×${m[1]} на ${m[2]} мин`); continue; }
+        if (it.p === 'kotek_lvl') { if (N.kotek.starLevel()) got.push(`уровень котэка ${N.kotek.lvl}`); continue; }
+        m = /^item_([a-z]+)$/.exec(it.p);
+        if (m && N.kotek.ITEM[m[1]]) {
+          const x = N.kotek.ITEM[m[1]];
+          N.kotek.grant(x.id);
+          S.kotek.eq[x.slot] = x.id;            // купленное за звёзды сразу надеваем
+          got.push(x.name);
+        }
+      }
+      N.save(true);
+      N.account.syncNow();
+      N.audio.big(); N.haptic('success');
+      N.fx.burst(innerWidth / 2, innerHeight * 0.4, 120);
+      N.sheet({
+        html: `${N.bigIco('star', '#ffd27a')}<h2 class="center">Спасибо за поддержку!</h2>
+          <p class="center">Пришло: <b>${got.map(esc).join(', ')}</b></p>`,
+        actions: [{ label: 'Круто', cls: 'btn-primary' }],
+      });
+      if (N.current === 'kotek' && N.kotek.rerender) N.kotek.rerender();
+      return items.length;
+    } catch (e) {
+      return 0;
+    } finally {
+      claiming = false;
+    }
+  }
+  // после оплаты Telegram присылает подтверждение на сервер за пару секунд — пробуем несколько раз
+  async function claimSoon() {
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, i ? 1500 : 600));
+      if (await claim()) return;
+    }
+    N.toast('Оплата прошла, покупка придёт чуть позже — при следующем входе', 'long');
+  }
+
+  /* ---------- окно мультитапа ---------- */
+  async function openBoosts() {
+    N.haptic('light');
+    await load();
+    const mults = [...new Set(cat.boosts.map((b) => b.mult))];
+    const mins = [...new Set(cat.boosts.map((b) => b.min))];
+    N.sheet({
+      html: `${N.bigIco('star', '#ffd27a')}<h2 class="center">Мультитап за звёзды</h2>
+        <p class="center">Каждый тап умножается, турбо ×5 складывается сверху. Купленные подряд бусты идут по очереди.</p>
+        <p class="center c-amber" id="sbNow">${boostText()}</p>
+        <div class="sb-grid">
+          <span></span>${mins.map((m) => `<span class="sb-h">${m} мин</span>`).join('')}
+          ${mults.map((mu) => `<span class="sb-m">×${mu}</span>${mins.map((mi) => {
+            const b = cat.boosts.find((x) => x.mult === mu && x.min === mi);
+            return b ? `<button class="sb-buy" data-sb="${b.id}">⭐ ${b.stars}</button>` : '<span></span>';
+          }).join('')}`).join('')}
+        </div>
+        ${TG.active ? '' : '<p class="center sb-note">Оплата звёздами откроется в Telegram</p>'}`,
+      actions: [{ label: 'Закрыть' }],
+      onOpen(wrap, close) {
+        wrap.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-sb]');
+          if (!b) return;
+          close(null);
+          buy(b.dataset.sb);
+        });
+      },
+    });
+  }
+
+  // вернулись из Telegram после оплаты в обычном браузере — забираем покупку
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && N.account.user) setTimeout(claim, 1200); });
+  setTimeout(load, 2000);
+
+  N.stars = { buy, claim, load, boostMult, boostLeft, boostText, openBoosts, itemPrice };
+})();

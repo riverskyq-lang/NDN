@@ -32,7 +32,7 @@
   }
   const tapPower = () => T.tapLvl;
   // сколько монет даёт тап: мультитап × турбо × бонус котэка
-  const tapGain = (tb) => Math.max(1, Math.round(tapPower() * (tb ? 5 : 1) * (N.kotek ? N.kotek.tapMult() : 1)));
+  const tapGain = (tb) => Math.max(1, Math.round(tapPower() * (tb ? 5 : 1) * (N.kotek ? N.kotek.tapMult() : 1) * (N.stars ? N.stars.boostMult() : 1)));
   const energyMax = () => 1000 + 500 * (T.energyLvl - 1);
   const regen = () => 2 + T.regenLvl;
   const turboOn = () => Date.now() < T.turboUntil;
@@ -161,6 +161,7 @@
       <div class="boosts">
         <button class="boost glass" id="bTurbo"><span class="em" style="--c:#ff8a3d">${ic('rocket')}</span><div><b>Турбо ×5</b><span id="bTurboS"></span></div></button>
         <button class="boost glass" id="bRefill"><span class="em" style="--c:#32d74b">${ic('battery')}</span><div><b>Полный заряд</b><span id="bRefillS"></span></div></button>
+        <button class="boost glass star-boost" id="bStars"><span class="em" style="--c:#ffd27a">${ic('star')}</span><div><b>Мультитап ×5–×20</b><span id="bStarsS">за звёзды Telegram</span></div></button>
       </div>
       <h2 class="section-title">Прокачка</h2>
       <div class="seg" id="upgSeg">
@@ -176,6 +177,7 @@
     target.addEventListener('click', (e) => e.preventDefault());
     $('#bTurbo', el).addEventListener('click', turbo);
     $('#bRefill', el).addEventListener('click', refill);
+    $('#bStars', el).addEventListener('click', () => N.stars && N.stars.openBoosts());
     $('#upgSeg', el).addEventListener('click', (e) => {
       const b = e.target.closest('[data-t]');
       if (!b || b.dataset.t === tab) return;
@@ -240,7 +242,13 @@
     const tgt = $('#tapTarget', root);
     tgt.classList.toggle('turbo', turboOn());
     tgt.classList.toggle('empty', !turboOn() && en < tapPower());
-    const ts = $('#bTurboS', root), rs = $('#bRefillS', root);
+    const ts = $('#bTurboS', root), rs = $('#bRefillS', root), ss = $('#bStarsS', root);
+    if (ss && N.stars) {
+      const bt = N.stars.boostText();
+      ss.textContent = bt || 'за звёзды Telegram';
+      ss.parentElement.parentElement.classList.toggle('on', !!bt);
+      $('#tPow', root).textContent = '+' + tapGain(turboOn());
+    }
     if (turboOn()) ts.textContent = `Идёт · ${Math.ceil((T.turboUntil - t) / 1000)} с`;
     else ts.textContent = t < T.turboReady ? `через ${N.clock(T.turboReady - t)}` : 'Готово';
     rs.textContent = t < T.refillReady ? `через ${N.clock(T.refillReady - t)}` : 'Готово';

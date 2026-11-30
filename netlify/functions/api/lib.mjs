@@ -1,6 +1,6 @@
 /* Общие хелперы API: хранилище, ответы, авторизация */
 import { getStore } from '@netlify/blobs';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 export const MAX_BODY = 300_000;
 export const MAX_BALANCE = 1e15;
@@ -139,6 +139,13 @@ export function levelOf(earned) {
 }
 
 /* ---------- сессии ---------- */
+export const SESSION_TTL = 180 * 24 * 3600e3;
+/** Новая сессия на 180 дней. uc — дата создания аккаунта: если ник удалят и займут заново, старая сессия не подойдёт. */
+export async function newSession(key, name, createdAt) {
+  const token = randomBytes(32).toString('base64url');
+  await sessions().setJSON(sha(token), { key, name, uc: createdAt, exp: Date.now() + SESSION_TTL });
+  return token;
+}
 /** Удаляет все сессии аккаунта (кроме exceptSid) и заодно протухшие. Возвращает, сколько сессий аккаунта закрыто. */
 export async function killSessions(key, exceptSid = null) {
   const st = sessions();

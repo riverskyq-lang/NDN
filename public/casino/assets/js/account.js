@@ -20,6 +20,7 @@
 
   let status = auth ? 'idle' : 'guest';        // guest | idle | syncing | ok | error | offline
   let social = null, isMod = false;            // с сервера вместе с сохранением: мнения/лайки в хабе, права модератора
+  let tgLinked = false;                        // аккаунт привязан к Telegram (вход в мини-приложении без пароля)
   let lastPushed = '', lastPushAt = 0, pushing = false, pushT = 0;
   const subs = new Set();
   const setStatus = (s) => { status = s; subs.forEach((f) => { try { f(s); } catch (e) {} }); };
@@ -150,7 +151,9 @@
       const r = await api('GET', 'save');
       if (auth && (auth.ava || null) !== (r.ava || null)) setAva(r.ava);
       social = r.social || null;
-      if (isMod !== !!r.mod) { isMod = !!r.mod; subs.forEach((f) => { try { f(status); } catch (e) {} }); }
+      const tgNow = !!(r.shop && r.shop.tg);
+      if (isMod !== !!r.mod || tgLinked !== tgNow) { isMod = !!r.mod; tgLinked = tgNow; subs.forEach((f) => { try { f(status); } catch (e) {} }); }
+      if (r.shop && r.shop.pending && N.stars) setTimeout(() => N.stars.claim(), 300);   // оплаченное за звёзды
       if (r.rev > sync.rev && r.device !== device) { adopt(r, 'Прогресс подтянут из облака'); return; }
       if (r.rev > sync.rev) { sync = { rev: r.rev, at: Date.now() }; writeLS(SYNC_KEY, sync); }
       lastPushed = '';
@@ -242,6 +245,27 @@
         });
       },
     });
+  }
+
+  async function toggleTg() {
+    const TG = window.NDN_TG;
+    if (!TG || !TG.active) return;
+    if (tgLinked) {
+      const ok = await N.confirm('Отвязать Telegram?', 'Входить в мини-приложении придётся по нику и паролю.', 'Отвязать');
+      if (!ok) return;
+      try { await api('POST', 'tg/unlink'); tgLinked = false; N.toast('Telegram отвязан'); }
+      catch (e) { N.toast(esc(errText(e)), 'lose'); }
+    } else {
+      const W = await TG.ready;
+      if (!W) { N.toast('Открой казино из бота @kiskis_ndn_bot', 'lose'); return; }
+      try {
+        const r = await api('POST', 'tg/link', { initData: W.initData });
+        tgLinked = true;
+        N.toast(`Готово: ${esc(r.tgName)} входит без пароля`, 'win');
+        N.haptic('success');
+      } catch (e) { N.toast(esc(e.code === 'no_bot' ? 'Бот ещё не подключён к сайту' : errText(e)), 'lose long'); }
+    }
+    subs.forEach((f) => { try { f(status); } catch (e) {} });
   }
 
   async function logoutAll() {
@@ -352,6 +376,7 @@
           </div>
           <div class="list glass acc-more">
             ${isMod ? `<a class="row btn-row" href="#/mod">${N.ico('crown', '#ffd27a', 'ic')}<span class="t">Меню модератора<small>Игроки, модераторы, корзина, журнал, предложка</small></span>${ic('chev')}</a>` : ''}
+            ${window.NDN_TG && window.NDN_TG.active ? `<button class="row btn-row" data-tglink>${N.ico('star', '#4fd1e8', 'ic')}<span class="t">${tgLinked ? 'Telegram привязан' : 'Входить через Telegram'}<small>${tgLinked ? 'Нажми, чтобы отвязать' : 'В мини-приложении без пароля'}</small></span>${ic('chev')}</button>` : ''}
             <button class="row btn-row" data-pass>${N.ico('lock', '#7aa2ff', 'ic')}<span class="t">Сменить пароль</span>${ic('chev')}</button>
             <button class="row btn-row" data-logout-all>${N.ico('logout', '#ff8a3d', 'ic')}<span class="t">Выйти на всех устройствах<small>Если вошёл где-то не у себя</small></span>${ic('chev')}</button>
           </div>`;
@@ -364,6 +389,7 @@
       if (e.target.closest('[data-logout]')) logout();
       if (e.target.closest('[data-pass]')) { N.haptic('light'); changePassword(); }
       if (e.target.closest('[data-logout-all]')) logoutAll();
+      if (e.target.closest('[data-tglink]')) toggleTg();
     });
     subs.add(draw);
     const iv = setInterval(draw, 15000);
@@ -630,6 +656,8 @@
 
   N.account = {
     init, openAuth, card, levelsSheet, api, errText, openPlayer, avatarMenu, ava,
+    syncNow: () => (auth ? push(true) : Promise.resolve()),
+    get tgLinked() { return tgLinked; },
     onChange: (f) => { subs.add(f); return () => subs.delete(f); },
     get user() { return auth ? auth.name : null; },
     get social() { return social; },

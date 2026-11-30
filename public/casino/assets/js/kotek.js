@@ -77,12 +77,21 @@
     { id: 'collar', slot: 'acc', name: 'Алмазный ошейник', lvl: 99, b: { inc: 40, luck: 20 } },
     // за достижения (не продаются)
     { id: 'parchment', slot: 'skin', name: 'Пергаментная', ach: 'lore_books', b: { inc: 18, luck: 4 } },
-    { id: 'strykhat', slot: 'head', name: 'Шапка Стрыкало', ach: 'stryk', b: { tap: 35, luck: 5 } },
+    { id: 'strykhat', slot: 'head', name: 'Шапка Стрыкало', ach: 'stryk', secret: true, b: { tap: 35, luck: 5 } }, // не видна, пока нет достижения
     { id: 'cards', slot: 'body', name: 'Колода в рукаве', ach: 'durak_win', b: { luck: 18, inc: 6 } },
     { id: 'badge', slot: 'acc', name: 'Значок тру фана', ach: 'ach_25', b: { inc: 15, tap: 15, luck: 10 } },
+    // эксклюзивы за звёзды Telegram (цены — в netlify/functions/api/tg.mjs, STAR_ITEMS)
+    { id: 'stargaze', slot: 'skin', name: 'Звёздная Хината', star: true, b: { inc: 50, luck: 5 } },
+    { id: 'neon', slot: 'skin', name: 'Неоновая', star: true, b: { inc: 35, tap: 10 } },
+    { id: 'starcrown', slot: 'head', name: 'Корона из звёзд', star: true, b: { tap: 80, luck: 5 } },
+    { id: 'nenew', slot: 'body', name: 'Худи «Не нью»', star: true, b: { luck: 40, inc: 5 } },
+    { id: 'zhguitar', slot: 'acc', name: 'Гитара Жанны', star: true, b: { inc: 25, tap: 25, luck: 10 } },
+    { id: 'starcollar', slot: 'acc', name: 'Звёздный ошейник', star: true, b: { luck: 15, inc: 8 } },
   ];
   const ITEM = Object.fromEntries(ITEMS.map((x) => [x.id, x]));
-  const price = (it) => (it.ach ? 0 : nice(2.5 * lvlCost(it.lvl)));
+  const price = (it) => (it.ach || it.star ? 0 : nice(2.5 * lvlCost(it.lvl)));
+  /** Цена следующего уровня котэка в звёздах (сервер считает так же): до 30-го — 150, до 70-го — 300, до 100-го — 500. */
+  const starLvlPrice = () => (K.lvl >= MAX_LVL ? 0 : K.lvl + 1 <= 30 ? 150 : K.lvl + 1 <= 70 ? 300 : 500);
 
   /* ---------- еда и игрушки: цена растёт вместе с котэком (около 5% от цены следующего уровня) ---------- */
   const foodBase = () => Math.max(20000, nice(0.05 * lvlCost(Math.min(K.lvl, MAX_LVL - 1))));
@@ -188,7 +197,7 @@
   }
   function buyItem(id) {
     const it = ITEM[id];
-    if (!it || K.own[id] || it.ach) return;
+    if (!it || K.own[id] || it.ach || it.star) return;
     if (K.lvl < it.lvl) { N.toast(`Откроется на ${it.lvl} уровне котэка`); return; }
     if (!spend(price(it))) return;
     K.own[id] = Date.now();
@@ -207,7 +216,15 @@
     N.haptic('light'); N.audio.click();
     render();
   }
-  /** Выдать вещь за достижение (вызывает ach.js). */
+  /** Уровень за звёзды (покупка пришла с сервера, вызывает stars.js). */
+  function starLevel() {
+    if (K.lvl >= MAX_LVL) return false;
+    K.lvl++;
+    N.save();
+    if (root) { burstCat(60); render(); }
+    return true;
+  }
+  /** Выдать вещь за достижение или за звёзды (вызывают ach.js и stars.js). */
   function grant(id) {
     const it = ITEM[id];
     if (!it || K.own[id]) return false;
@@ -305,6 +322,8 @@
       else if (a === 'food') buyFood(id);
       else if (a === 'buy') buyItem(id);
       else if (a === 'wear') wear(id);
+      else if (a === 'starlvl') N.stars && N.stars.buy('kotek_lvl');
+      else if (a === 'star') N.stars && N.stars.buy('item_' + id);
     });
     N.onRules(el, `<h2>Как устроен котэк</h2>
       <p><b>Уровни.</b> Хинату можно прокачать до 100 уровня. Каждый уровень даёт +${String(LVL_INC).replace('.', ',')}% к доходу в час и открывает новые вещи.</p>
@@ -360,7 +379,8 @@
     box.innerHTML = `<div class="upg glass">
       <div class="em" style="--c:#ffb340">${ic('rocket')}</div>
       <div class="t"><b>Уровень ${K.lvl + 1}</b><span><span class="gain">+${String(LVL_INC).replace('.', ',')}% к доходу</span>${next ? ` · следующая вещь на ур. ${next.lvl}` : ''}</span></div>
-      <button class="buy" data-kt="up:" data-cost="${cost}">${coin()}${short(cost)}</button>
+      <div class="kt-buys"><button class="buy" data-kt="up:" data-cost="${cost}">${coin()}${short(cost)}</button>
+      <button class="buy star" data-kt="starlvl:">⭐ ${starLvlPrice()}</button></div>
     </div>`;
     refreshAfford();
   }
@@ -379,18 +399,21 @@
   function renderItems(anim) {
     const sl = SLOTS.find((x) => x[0] === slot);
     $('#ktSlotHint', root).textContent = `${sl[1]}: ${sl[2].toLowerCase()}. Надета может быть одна вещь.`;
-    const list = ITEMS.filter((x) => x.slot === slot).sort((a, b) => (a.ach ? 1 : 0) - (b.ach ? 1 : 0) || (a.lvl || 0) - (b.lvl || 0));
+    // секретные вещи (шапка Стрыкало) не видны, пока не получены
+    const grp = (x) => (x.star ? 1 : x.ach ? 2 : 0);
+    const list = ITEMS.filter((x) => x.slot === slot && !(x.secret && !K.own[x.id])).sort((a, b) => grp(a) - grp(b) || (a.lvl || 0) - (b.lvl || 0));
     const box = $('#ktItems', root);
     box.innerHTML = list.map((it) => {
       const own = !!K.own[it.id], on = K.eq[it.slot] === it.id;
-      const locked = !own && (it.ach || K.lvl < it.lvl);
+      const locked = !own && !it.star && (it.ach || K.lvl < it.lvl);
       let btn;
       if (own) btn = `<button class="buy ${on ? 'worn' : ''}" data-kt="wear:${it.id}">${on ? 'Снять' : 'Надеть'}</button>`;
+      else if (it.star) btn = `<button class="buy star" data-kt="star:${it.id}">⭐ ${(N.stars && N.stars.itemPrice(it.id)) || ''}</button>`;
       else if (it.ach) btn = `<button class="buy" disabled>${ic('trophy')}</button>`;
       else btn = `<button class="buy" data-kt="buy:${it.id}" data-cost="${price(it)}" ${locked ? 'disabled' : ''}>${coin()}${short(price(it))}</button>`;
-      const sub = own ? (on ? 'Надето' : 'Куплено') : it.ach ? `За достижение «${esc((N.ach && N.ach.name(it.ach)) || '')}»` : locked ? `Откроется на ${it.lvl} уровне` : 'Можно купить';
-      return `<div class="upg glass kt-item ${locked ? 'locked' : ''} ${on ? 'on' : ''}">
-        <div class="em" style="--c:${on ? '#32d74b' : '#ffb340'}">${ic(on ? 'check' : 'cat')}</div>
+      const sub = own ? (on ? 'Надето' : 'Куплено') : it.star ? 'Эксклюзив за звёзды Telegram' : it.ach ? `За достижение «${esc((N.ach && N.ach.name(it.ach)) || '')}»` : locked ? `Откроется на ${it.lvl} уровне` : 'Можно купить';
+      return `<div class="upg glass kt-item ${locked ? 'locked' : ''} ${on ? 'on' : ''} ${it.star ? 'is-star' : ''}">
+        <div class="em" style="--c:${on ? '#32d74b' : it.star ? '#ffd27a' : '#ffb340'}">${ic(on ? 'check' : it.star ? 'star' : 'cat')}</div>
         <div class="t"><b>${esc(it.name)}</b><span><span class="gain">${bonusText(it.b)}</span></span><span class="lv">${sub}</span></div>
         ${btn}
       </div>`;
@@ -405,6 +428,6 @@
 
   setInterval(trackDay, 60e3);
 
-  N.kotek = { incomeMult, incomeMultOver, tapMult, luck, totals, fed, satAt, grant, ITEMS, ITEM, get lvl() { return K.lvl; } };
+  N.kotek = { incomeMult, incomeMultOver, tapMult, luck, totals, fed, satAt, grant, starLevel, starLvlPrice, rerender: render, ITEMS, ITEM, get lvl() { return K.lvl; } };
   N.view('kotek', { title: 'Котэк', mount, unmount });
 })();

@@ -1,0 +1,324 @@
+/* Telegram: мини-приложение (бот @kiskis_ndn_bot), вход через Telegram и магазин за звёзды (валюта XTR).
+ *
+ * Токен бота — только в переменной окружения Netlify TG_BOT_TOKEN (репозиторий публичный!).
+ *
+ *   GET  /api/shop                       → { ok, bot, items, boosts, kotek }      — цены в звёздах
+ *   POST /api/shop/invoice  (auth) { product } → { url, stars }                   — ссылка на счёт Telegram
+ *   POST /api/shop/claim    (auth)        → { items: [{ id, p, stars, at }] }     — забрать оплаченное (ровно один раз)
+ *   POST /api/tg/login      { initData }  → как /api/login | { linked: false }    — вход, если Telegram привязан
+ *   POST /api/tg/link       (auth) { initData } → { ok, tgName }                  — привязать Telegram к аккаунту
+ *   POST /api/tg/unlink     (auth)        → { ok }
+ *   POST /api/tg/webhook    (от Telegram, заголовок с секретом)                  — оплаты и команды бота
+ *   POST /api/tg/setup      (riverskyq, vitaincc) → { ok, steps }                 — подключить бота к сайту
+ *   GET  /api/tg/purchases  (модератор)   → { total, list }                       — все покупки за звёзды
+ *   POST /api/tg/refund     (riverskyq, vitaincc) { id } → { ok }                 — вернуть звёзды
+ *
+ * Хранилища:
+ *   ndn-purchases  ключ аккаунта → { list: [{ id, p, stars, at, tg, c?, r? }] } — c: когда забрано, r: когда возвращено
+ *   ndn-tg         t_<id Telegram> → { key, at }   (в документе аккаунта поле tg — тот же id)
+ *   ndn-meta/stars → { total, list: [{ id, at, key, name, p, stars, tg, r? }] } — последние 300 покупок для модераторов
+ */
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import {
+  store, users, meta, json, fail, body, auth, sha, userKey, mutateJSON, newSession, avatarUrl, isModKey, ROOT_MODS, logMod,
+} from './lib.mjs';
+
+const SITE = 'https://ndn-hub.netlify.app';
+const BOT = 'kiskis_ndn_bot';
+const token = () => process.env.TG_BOT_TOKEN || '';
+const purchases = () => store('ndn-purchases');
+const links = () => store('ndn-tg');
+const hookSecret = () => sha('ndn-tg-hook:' + token()).slice(0, 48);
+
+/* ---------- каталог: цены в звёздах ---------- */
+// мультитап: [множитель, минуты, звёзды]
+export const BOOSTS = [
+  [5, 5, 30], [5, 10, 38], [5, 20, 50],
+  [10, 5, 40], [10, 10, 55], [10, 20, 80],
+  [15, 5, 50], [15, 10, 70], [15, 20, 110],
+  [20, 5, 60], [20, 10, 90], [20, 20, 140],
+];
+// эксклюзивные вещи котэка (названия и бонусы — в public/casino/assets/js/kotek.js, star: true)
+export const STAR_ITEMS = { stargaze: 400, neon: 250, starcrown: 350, nenew: 300, zhguitar: 500, starcollar: 150 };
+/** Цена следующего уровня котэка: до 30-го — 150, до 70-го — 300, до 100-го — 500. */
+export const kotekPrice = (lvl) => (lvl >= 100 ? 0 : lvl + 1 <= 30 ? 150 : lvl + 1 <= 70 ? 300 : 500);
+
+const boostId = ([m, min]) => `boost_${m}_${min}`;
+function product(id, lvl) {
+  const b = BOOSTS.find((x) => boostId(x) === id);
+  if (b) return { id, stars: b[2], title: `Мультитап ×${b[0]} на ${b[1]} мин`, desc: `Каждый тап в тапалке ×${b[0]} в течение ${b[1]} минут` };
+  const m = /^item_([a-z]{1,20})$/.exec(id);
+  if (m && STAR_ITEMS[m[1]]) return { id, stars: STAR_ITEMS[m[1]], title: 'Эксклюзив для котэка', desc: 'Эксклюзивная вещь для котэка Хинаты в казино НДН' };
+  if (id === 'kotek_lvl') {
+    const stars = kotekPrice(lvl);
+    return stars ? { id, stars, title: `Уровень котэка ${lvl + 1}`, desc: 'Хината сразу получает следующий уровень' } : null;
+  }
+  return null;
+}
+
+/* ---------- Telegram Bot API ---------- */
+async function tgCall(method, payload) {
+  const t = token();
+  if (!t) throw Object.assign(new Error('no_bot'), { code: 'no_bot' });
+  const r = await fetch(`https://api.telegram.org/bot${t}/${method}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!d.ok) throw Object.assign(new Error(d.description || 'telegram'), { code: 'telegram', description: d.description });
+  return d.result;
+}
+
+/** Проверка initData мини-приложения: подпись HMAC токеном бота и свежесть (сутки). */
+export function checkInitData(initData, maxAge = 86400) {
+  const t = token();
+  if (!t || typeof initData !== 'string' || initData.length > 4096) return null;
+  const params = new URLSearchParams(initData);
+  const hash = params.get('hash') || '';
+  params.delete('hash');
+  const dcs = [...params.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const secret = createHmac('sha256', 'WebAppData').update(t).digest();
+  const calc = createHmac('sha256', secret).update(dcs).digest('hex');
+  if (hash.length !== calc.length || !timingSafeEqual(Buffer.from(hash), Buffer.from(calc))) return null;
+  const at = +params.get('auth_date') * 1000;
+  if (!at || Date.now() - at > maxAge * 1000) return null;
+  let user = null;
+  try { user = JSON.parse(params.get('user') || 'null'); } catch (e) { return null; }
+  if (!user || !Number.isSafeInteger(user.id)) return null;
+  return { id: user.id, name: [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || 'Telegram' };
+}
+
+/* ---------- состояние магазина для GET /api/save ---------- */
+export async function shopState(key, user) {
+  const doc = await purchases().get(key, { type: 'json' });
+  const pending = ((doc && doc.list) || []).filter((x) => !x.c && !x.r).length;
+  return { pending, tg: !!(user && user.tg), bot: !!token() };
+}
+
+/* ---------- магазин ---------- */
+async function invoice(req) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  if (!token()) return fail('no_bot', 503);
+  const b = await body(req);
+  const id = String(b.product || '');
+  // уровень котэка: из облачного сохранения плюс ещё не забранные покупки уровней
+  const doc = await purchases().get(a.key, { type: 'json' });
+  const queued = ((doc && doc.list) || []).filter((x) => x.p === 'kotek_lvl' && !x.c && !x.r).length;
+  const lvl = Math.min(100, Math.max(1, Math.floor(+(a.user.save && a.user.save.kotek && a.user.save.kotek.lvl) || 1)) + queued);
+  const pr = product(id, lvl);
+  if (!pr) return fail(id === 'kotek_lvl' ? 'kotek_max' : 'no_product', 400);
+  const url = await tgCall('createInvoiceLink', {
+    title: pr.title, description: pr.desc,
+    payload: `${id}|${a.key}`.slice(0, 128),
+    currency: 'XTR', prices: [{ label: pr.title, amount: pr.stars }],
+  });
+  return json({ url, stars: pr.stars, title: pr.title });
+}
+
+async function claim(req) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  let got = [];
+  // забираем атомарно: одна и та же покупка не выдастся дважды даже с двух устройств
+  await mutateJSON(purchases(), a.key, (cur) => {
+    const list = (cur && cur.list) || [];
+    got = list.filter((x) => !x.c && !x.r);
+    if (!got.length) return undefined;
+    const t = Date.now();
+    return { list: list.map((x) => (!x.c && !x.r ? { ...x, c: t } : x)) };
+  }, { create: true });
+  return json({ items: got.map(({ id, p, stars, at }) => ({ id, p, stars, at })) });
+}
+
+/* ---------- привязка Telegram ---------- */
+async function tgLogin(req) {
+  const b = await body(req);
+  const tg = checkInitData(b.initData);
+  if (!tg) return fail('bad_init', 401);
+  const l = await links().get('t_' + tg.id, { type: 'json' });
+  const user = l && (await users().get(l.key, { type: 'json' }));
+  if (!user || user.tg !== tg.id) return json({ linked: false, tgName: tg.name });
+  const t = await newSession(l.key, user.name, user.createdAt);
+  return json({ token: t, name: user.name, rev: user.rev, save: user.save, device: user.device || '', ava: avatarUrl(l.key, user.ava) });
+}
+
+async function tgLink(req) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  const b = await body(req);
+  const tg = checkInitData(b.initData);
+  if (!tg) return fail('bad_init', 401);
+  // этот Telegram был привязан к другому аккаунту — отвязываем там
+  const old = await links().get('t_' + tg.id, { type: 'json' });
+  if (old && old.key !== a.key) await mutateJSON(users(), old.key, (u) => (u && u.tg === tg.id ? { ...u, tg: undefined } : undefined)).catch(() => {});
+  // у этого аккаунта был другой Telegram — убираем старую связь
+  if (a.user.tg && a.user.tg !== tg.id) await links().delete('t_' + a.user.tg);
+  await mutateJSON(users(), a.key, (u) => ({ ...u, tg: tg.id }));
+  await links().setJSON('t_' + tg.id, { key: a.key, at: Date.now() });
+  return json({ ok: true, tgName: tg.name });
+}
+
+async function tgUnlink(req) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  if (a.user.tg) {
+    await links().delete('t_' + a.user.tg);
+    await mutateJSON(users(), a.key, (u) => ({ ...u, tg: undefined }));
+  }
+  return json({ ok: true });
+}
+
+/* ---------- webhook: оплаты и команды бота ---------- */
+const TEXTS = {
+  start: 'Привет! Это бот чата «Не для нью».\n\nЗдесь хаб, лор и казино НДН. Жми «Открыть НДН» ниже.',
+  terms: 'Условия покупок за звёзды\n\n• За звёзды покупаются бонусы для шуточного казино НДН: мультитап в тапалке на время, уровни и эксклюзивные вещи котэка Хинаты.\n• Монеты казино ненастоящие: их нельзя вывести или обменять на деньги.\n• Покупка зачисляется на аккаунт сайта, с которого её сделали.\n• Если покупка не пришла — звёзды вернём (см. /paysupport).',
+  paysupport: 'Помощь с оплатой\n\nОплатил, а покупка не пришла? Открой казино заново — оплаченное подтягивается при входе в аккаунт.\n\nНе помогло — напиши модераторам в чате НДН (riverskyq или vitaincc): время оплаты и что покупал. Проверим и вернём звёзды.\n\nВажно: поддержка Telegram и поддержка бота не помогают с покупками в этом боте — только мы.',
+  support: 'Поддержка\n\nВопросы по сайту, казино и покупкам — модераторам в чате НДН: riverskyq или vitaincc.\nС оплатой — /paysupport, условия — /terms.',
+};
+const openBtn = { inline_keyboard: [[{ text: 'Открыть НДН', web_app: { url: SITE + '/' } }]] };
+
+async function checkOrder(q) {
+  if (q.currency !== 'XTR') return 'Оплата только звёздами';
+  const [id, key] = String(q.invoice_payload || '').split('|');
+  const user = key && (await users().get(key, { type: 'json' }));
+  if (!user) return 'Аккаунт не найден. Войди на сайте и попробуй снова';
+  if (id === 'kotek_lvl') {
+    const doc = await purchases().get(key, { type: 'json' });
+    const queued = ((doc && doc.list) || []).filter((x) => x.p === 'kotek_lvl' && !x.c && !x.r).length;
+    const lvl = Math.floor(+(user.save && user.save.kotek && user.save.kotek.lvl) || 1) + queued;
+    if (lvl >= 100) return 'Хината уже на максимальном уровне';
+    return null;
+  }
+  return product(id, 1) ? null : 'Такого товара больше нет';
+}
+
+async function recordPayment(msg) {
+  const sp = msg.successful_payment;
+  const [p, key] = String(sp.invoice_payload || '').split('|');
+  if (!/^u_[A-Za-z0-9_-]{1,200}$/.test(key || '')) return null;
+  const id = String(sp.telegram_payment_charge_id || '').slice(0, 200);
+  if (!id || !key) return null;
+  const entry = { id, p, stars: sp.total_amount, at: Date.now(), tg: msg.from && msg.from.id };
+  let fresh = false;
+  await mutateJSON(purchases(), key, (cur) => {
+    const list = (cur && cur.list) || [];
+    if (list.some((x) => x.id === id)) return undefined;   // Telegram может прислать то же событие ещё раз
+    fresh = true;
+    return { list: [...list, entry].slice(-500) };
+  }, { create: true });
+  if (fresh) {
+    const user = await users().get(key, { type: 'json' }).catch(() => null);
+    await mutateJSON(meta(), 'stars', (cur) => ({
+      total: ((cur && cur.total) || 0) + entry.stars,
+      list: [{ ...entry, key, name: (user && user.name) || '?' }, ...((cur && cur.list) || [])].slice(0, 300),
+    }), { create: true });
+  }
+  return fresh;
+}
+
+async function webhook(req) {
+  if (!token()) return fail('no_bot', 503);
+  const got = req.headers.get('x-telegram-bot-api-secret-token') || '';
+  if (got.length !== hookSecret().length || !timingSafeEqual(Buffer.from(got), Buffer.from(hookSecret()))) return fail('forbidden', 403);
+  const u = await req.json().catch(() => null);
+  if (!u) return json({ ok: true });
+  // ответ на pre_checkout_query нужен в течение 10 секунд — отвечаем прямо в ответе на webhook
+  if (u.pre_checkout_query) {
+    const q = u.pre_checkout_query;
+    const err = await checkOrder(q).catch(() => 'Сервер занят, попробуй ещё раз');
+    return json({ method: 'answerPreCheckoutQuery', pre_checkout_query_id: q.id, ok: !err, ...(err ? { error_message: err } : {}) });
+  }
+  const msg = u.message;
+  if (msg && msg.successful_payment) {
+    await recordPayment(msg);
+    return json({ method: 'sendMessage', chat_id: msg.chat.id, text: 'Спасибо за поддержку! ⭐ Покупка придёт в казино, как только ты его откроешь.', reply_markup: openBtn });
+  }
+  if (msg && typeof msg.text === 'string' && msg.chat && msg.chat.type === 'private') {
+    const cmd = (/^\/([a-z]+)/.exec(msg.text) || [])[1];
+    const text = TEXTS[cmd] || TEXTS.start;
+    return json({ method: 'sendMessage', chat_id: msg.chat.id, text, ...(cmd === 'start' || !TEXTS[cmd] ? { reply_markup: openBtn } : {}) });
+  }
+  return json({ ok: true });
+}
+
+/* ---------- модераторам ---------- */
+const rootKeys = () => new Set(ROOT_MODS.map((n) => userKey(n)));
+
+async function setup(req) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  if (!rootKeys().has(a.key)) return fail('root_only', 403);
+  if (!token()) return fail('no_bot', 503);
+  const steps = [];
+  const run = async (name, method, payload) => {
+    try { await tgCall(method, payload); steps.push({ name, ok: true }); }
+    catch (e) { steps.push({ name, ok: false, error: e.description || e.message }); }
+  };
+  await run('Оплаты и команды (webhook)', 'setWebhook', {
+    url: SITE + '/api/tg/webhook', secret_token: hookSecret(), allowed_updates: ['message', 'pre_checkout_query'],
+  });
+  await run('Список команд', 'setMyCommands', { commands: [
+    { command: 'start', description: 'Открыть НДН' },
+    { command: 'paysupport', description: 'Помощь с оплатой' },
+    { command: 'terms', description: 'Условия покупок' },
+    { command: 'support', description: 'Поддержка' },
+  ] });
+  await run('Кнопка «НДН» в чате с ботом', 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'НДН', web_app: { url: SITE + '/' } } });
+  await run('Описание', 'setMyShortDescription', { short_description: 'Хаб, лор и казино чата «Не для нью»' });
+  await logMod(a.user.name, 'bot_setup', '@' + BOT, steps.every((s) => s.ok) ? 'всё подключено' : 'есть ошибки');
+  return json({ ok: steps.every((s) => s.ok), steps });
+}
+
+async function purchasesList(req) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  if (!(await isModKey(a.key))) return fail('forbidden', 403);
+  const d = await meta().get('stars', { type: 'json' });
+  return json({ total: (d && d.total) || 0, list: ((d && d.list) || []).slice(0, 100), root: rootKeys().has(a.key), bot: !!token() });
+}
+
+async function refund(req) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  if (!rootKeys().has(a.key)) return fail('root_only', 403);
+  const b = await body(req);
+  const id = String(b.id || '');
+  const d = await meta().get('stars', { type: 'json' });
+  const e = d && d.list.find((x) => x.id === id);
+  if (!e || e.r) return fail('no_purchase', 404);
+  await tgCall('refundStarPayment', { user_id: e.tg, telegram_payment_charge_id: id });
+  const t = Date.now();
+  // не забранная покупка после возврата уже не выдастся
+  await mutateJSON(purchases(), e.key, (cur) => cur && { list: cur.list.map((x) => (x.id === id ? { ...x, r: t } : x)) });
+  await mutateJSON(meta(), 'stars', (cur) => ({ ...cur, total: Math.max(0, cur.total - e.stars), list: cur.list.map((x) => (x.id === id ? { ...x, r: t } : x)) }));
+  await logMod(a.user.name, 'stars_refund', e.name, `${e.stars}⭐ · ${e.p}`);
+  return json({ ok: true });
+}
+
+export async function tgHandler(req, route) {
+  const m = req.method;
+  try {
+    if (route === 'shop' && m === 'GET') {
+      return json({
+        ok: true, bot: !!token(), name: BOT,
+        items: STAR_ITEMS,
+        boosts: BOOSTS.map(([mult, min, stars]) => ({ id: boostId([mult, min]), mult, min, stars })),
+        kotek: [[30, 150], [70, 300], [100, 500]],
+      });
+    }
+    if (route === 'shop/invoice' && m === 'POST') return await invoice(req);
+    if (route === 'shop/claim' && m === 'POST') return await claim(req);
+    if (route === 'tg/login' && m === 'POST') return await tgLogin(req);
+    if (route === 'tg/link' && m === 'POST') return await tgLink(req);
+    if (route === 'tg/unlink' && m === 'POST') return await tgUnlink(req);
+    if (route === 'tg/webhook' && m === 'POST') return await webhook(req);
+    if (route === 'tg/setup' && m === 'POST') return await setup(req);
+    if (route === 'tg/purchases' && m === 'GET') return await purchasesList(req);
+    if (route === 'tg/refund' && m === 'POST') return await refund(req);
+  } catch (e) {
+    if (e.code === 'no_bot') return fail('no_bot', 503);
+    if (e.code === 'telegram') return fail('telegram', 502, { description: e.description });
+    throw e;
+  }
+  return fail('not_found', 404);
+}
