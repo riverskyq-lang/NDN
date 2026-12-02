@@ -16,6 +16,24 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const GROUPS = [['now', 'Сейчас в чате'], ['legend', 'Легенды и олды'], ['phantom', 'Боты и каналы']];
 const num = (n) => Number(n).toLocaleString('ru-RU').replace(/ /g, ' ');
 
+/** Человек одним блоком. Имя повторяется в каждом абзаце: ИИ читает страницу кусками, и кусок без имени теряется. */
+export function personBlock(p, h = 3) {
+  const nick = p.nick && p.nick !== p.name ? ` (${p.nick})` : '';
+  const role = p.role ? p.role.charAt(0).toLowerCase() + p.role.slice(1) : 'участник';
+  const n = esc(p.name);
+  const meta = [p.since && `в чате с ${p.since}`, p.last && `последнее сообщение — ${p.last}`, p.total && `сообщений: ${num(p.total)}`].filter(Boolean);
+  const s = [`<section id="p-${esc(p.id)}"><h${h}>${n}${esc(nick)}</h${h}>`,
+    `<p><b>${n}${esc(nick)} — ${esc(role)} в чате «Не для нью» (НДН).</b>${meta.length ? ` ${n}: ${esc(meta.join(', '))}.` : ''}</p>`];
+  (p.bio || []).forEach((t, i) => s.push(`<p>${i ? '' : `${n} — кто это: `}${esc(t)}</p>`));
+  if (p.facts?.length) s.push(`<p>Факты — ${n}: ${esc(p.facts.join('; '))}.</p>`);
+  if (p.moments?.length) s.push(`<p>Моменты — ${n}:</p><ul>${p.moments.map(([dt, t]) => `<li>${esc(dt)} — ${esc(t)}</li>`).join('')}</ul>`);
+  if (p.traits?.length) s.push(`<p>Фишки — ${n}: ${esc(p.traits.join('; '))}.</p>`);
+  if (p.quote?.[0]) s.push(`<p>Цитата — ${n}: «${esc(p.quote[0].replace(/^«|»$/g, ''))}»${p.quote[1] ? `, ${esc(p.quote[1])}` : ''}.</p>`);
+  if (p.mafia?.note) s.push(`<p>Мафия — ${n}: ${esc(p.mafia.note)}</p>`);
+  s.push(`<p><a href="/lore/text/people/${esc(p.id)}/">Страница: ${n}</a></p></section>`);
+  return s.join('');
+}
+
 /** Лор целиком: история, люди, словарь, цифры. h — уровень верхних заголовков разделов. */
 export function loreHtml(d, h = 2) {
   const H = (lvl, t, id) => `<h${lvl}${id ? ` id="${id}"` : ''}>${esc(t)}</h${lvl}>`;
@@ -34,18 +52,7 @@ export function loreHtml(d, h = 2) {
     const list = (d.people || []).filter((p) => p.group === g);
     if (!list.length) continue;
     out.push(H(h + 1, title));
-    for (const p of list) {
-      const s = [`<section>${H(h + 2, `${p.name}${p.nick && p.nick !== p.name ? ` (${p.nick})` : ''}`)}<p><a href="/lore/text/people/${p.id}/">Страница: ${esc(p.name)}</a></p>`];
-      const meta = [p.role, p.since && `в чате с ${p.since}`, p.total && `сообщений: ${num(p.total)}`].filter(Boolean);
-      if (meta.length) s.push(`<p>${esc(meta.join(' · '))}</p>`);
-      for (const t of p.bio || []) s.push(`<p>${esc(t)}</p>`);
-      if (p.facts?.length) s.push(`<ul>${p.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`);
-      if (p.moments?.length) s.push(`<p>Моменты:</p><ul>${p.moments.map(([dt, t]) => `<li>${esc(dt)} — ${esc(t)}</li>`).join('')}</ul>`);
-      if (p.traits?.length) s.push(`<p>Фишки: ${esc(p.traits.join('; '))}</p>`);
-      if (p.quote?.[0]) s.push(`<blockquote>${esc(p.quote[0])}${p.quote[1] ? ` — ${esc(p.quote[1])}` : ''}</blockquote>`);
-      if (p.mafia?.note) s.push(`<p>Мафия: ${esc(p.mafia.note)}</p>`);
-      out.push(s.join('') + '</section>');
-    }
+    for (const p of list) out.push(personBlock(p, h + 2));
   }
 
   out.push(H(h, 'Словарь НДН', 'dict'));
@@ -118,7 +125,7 @@ function personPage(d, p) {
   const b = [`<h1>${esc(p.name)} — кто это в чате «Не для нью» (НДН)</h1>`, `<p><b>${esc(lead)}</b></p>`];
   const meta = [groupName(p.group), p.since && `в чате с ${p.since}`, p.last && `последнее сообщение: ${p.last}`, p.total && `сообщений: ${num(p.total)}`].filter(Boolean);
   if (meta.length) b.push(`<p>${esc(meta.join(' · '))}</p>`);
-  if (p.bio?.length) b.push(`<h2>Кто такой ${esc(p.name)}</h2>` + p.bio.map((t) => `<p>${esc(t)}</p>`).join(''));
+  if (p.bio?.length) b.push(`<h2>${esc(p.name)} — кто это</h2>` + p.bio.map((t) => `<p>${esc(t)}</p>`).join(''));
   if (p.facts?.length) b.push(`<h2>Факты</h2><ul>${p.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`);
   if (p.moments?.length) b.push(`<h2>Моменты</h2><ul>${p.moments.map(([dt, t]) => `<li>${esc(dt)} — ${esc(t)}</li>`).join('')}</ul>`);
   if (p.traits?.length) b.push(`<h2>Фишки</h2><ul>${p.traits.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`);
@@ -147,8 +154,10 @@ function pages(d) {
     `<h1>Лор НДН — чат «Не для нью»</h1>
 <p>${esc(ABOUT)} Чат основан 13 декабря 2024 года. Лор собран по сообщениям чата на ${esc(d.updated)}: всего ${num(st.total || 0)} сообщений. Информация может быть неверна или интерпретирована не совсем правильно.</p>
 <ul><li><a href="/lore/text/history/">История чата по книгам</a></li><li><a href="/lore/text/people/">Люди НДН</a> — у каждого своя страница</li><li><a href="/lore/text/dict/">Словарь НДН</a></li></ul>
+<h2>Люди НДН</h2>
+${GROUPS.map(([g, title]) => { const l = d.people.filter((p) => p.group === g); return l.length ? `<h3>${esc(title)}</h3>\n` + l.map((p) => personBlock(p, 4)).join('\n') : ''; }).join('\n')}
 <h2>Книги истории</h2><ul>${d.books.map((b) => `<li><a href="/lore/text/history/#${esc(b.id)}">${esc(b.num)}. ${esc(b.title)}</a> — ${esc(b.when)}</li>`).join('')}</ul>
-${peopleList(d)}`);
+<h2>Словарь НДН</h2><dl>${d.dict.map((x) => `<dt>${esc(x.t)}</dt><dd>${esc(x.d)}</dd>`).join('')}</dl>`);
   P['/lore/text/history/'] = shell('/lore/text/history/', 'История чата «Не для нью» (НДН) по книгам | Лор НДН',
     `История чата «Не для нью» (НДН) с 13 декабря 2024 года: ${d.books.map((b) => b.title).join(', ')}.`, ' · История',
     `<h1>История чата «Не для нью» (НДН)</h1>\n` + d.books.map((b) => `<section id="${esc(b.id)}"><h2>${esc(b.num)}. ${esc(b.title)}</h2><p><i>${esc(b.when)}</i></p><p>${esc(b.lead)}</p><ul>${(b.verses || []).map((v) => `<li>${esc(v)}</li>`).join('')}</ul></section>`).join('\n'));
