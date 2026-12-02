@@ -36,20 +36,25 @@
      b: бонусы в процентах — inc (доход в час), tap (мультитап), luck (удача).
      lvl — с какого уровня котэка вещь можно купить; ach — вещь выдаётся за достижение и не продаётся.
      Картинок пока нет: вещи показываются карточками, картинки добавим потом. */
-  const SLOTS = [['skin', 'Окрас', 'Доход в час'], ['head', 'Голова', 'Мультитап'], ['body', 'Одежда', 'Удача'], ['acc', 'Аксессуар', 'Всё понемногу']];
-  const ITEMS = [
+  // головные уборы и аксессуары пока убраны: их нет в гардеробе, они не дают бонусов и не продаются.
+  // Купленное у игроков сохраняется в S.kotek.own — вернём слоты, вернутся и вещи.
+  const ALL_SLOTS = [['skin', 'Окрас', 'Доход в час и мультитап'], ['head', 'Голова', 'Мультитап'], ['body', 'Одежда', 'Удача и мультитап'], ['acc', 'Аксессуар', 'Всё понемногу']];
+  const SLOTS_OFF = new Set(['head', 'acc']);
+  const SLOTS = ALL_SLOTS.filter(([s]) => !SLOTS_OFF.has(s));
+  const ALL_ITEMS = [
     // окрас — доход в час
-    { id: 'ginger', slot: 'skin', name: 'Рыжая', lvl: 3, b: { inc: 8 } },
-    { id: 'tabby', slot: 'skin', name: 'Серый полосатик', lvl: 10, b: { inc: 14 } },
-    { id: 'panther', slot: 'skin', name: 'Чёрная пантера', lvl: 20, b: { inc: 20 } },
-    { id: 'siam', slot: 'skin', name: 'Сиамская', lvl: 32, b: { inc: 28 } },
-    { id: 'calico', slot: 'skin', name: 'Трёхцветная', lvl: 45, b: { inc: 36 } },
-    { id: 'sphynx', slot: 'skin', name: 'Белый сфинкс', lvl: 58, b: { inc: 44 } },
-    { id: 'gold', slot: 'skin', name: 'Золотая', lvl: 72, b: { inc: 52 } },
-    { id: 'cosmo', slot: 'skin', name: 'Космическая Хината', lvl: 90, b: { inc: 60 } },
+    { id: 'ginger', slot: 'skin', name: 'Рыжая', lvl: 3, b: { inc: 8, tap: 5 } },
+    { id: 'tabby', slot: 'skin', name: 'Серая', lvl: 10, b: { inc: 14, tap: 9 } },
+    { id: 'panther', slot: 'skin', name: 'Чёрная пантера', lvl: 20, b: { inc: 20, tap: 14 } },
+    { id: 'siam', slot: 'skin', name: 'Сиамская', lvl: 32, b: { inc: 28, tap: 19 } },
+    { id: 'calico', slot: 'skin', name: 'Трёхцветная', lvl: 45, b: { inc: 36, tap: 24 } },
+    { id: 'sphynx', slot: 'skin', name: 'Белый сфинкс', lvl: 58, b: { inc: 44, tap: 29 } },
+    { id: 'glam', slot: 'skin', name: 'Гламурная', lvl: 65, b: { inc: 48, tap: 32 } },
+    { id: 'gold', slot: 'skin', name: 'Золотая', lvl: 72, b: { inc: 52, tap: 35 } },
+    { id: 'cosmo', slot: 'skin', name: 'Космическая', lvl: 90, b: { inc: 60, tap: 40 } },
     // голова — мультитап
-    { id: 'bow', slot: 'head', name: 'Бантик', lvl: 2, b: { tap: 10 } },
-    { id: 'cap', slot: 'head', name: 'Кепка задом наперёд', lvl: 8, b: { tap: 20 } },
+    { id: 'bow', slot: 'head', name: 'Шапка с ушами', lvl: 2, b: { tap: 10 } },
+    { id: 'cap', slot: 'head', name: 'Шапка НДН', lvl: 8, b: { tap: 20 } },
     { id: 'panama', slot: 'head', name: 'Панамка', lvl: 16, b: { tap: 32 } },
     { id: 'phones', slot: 'head', name: 'Наушники', lvl: 26, b: { tap: 45 } },
     { id: 'beret', slot: 'head', name: 'Беретик', lvl: 38, b: { tap: 58 } },
@@ -57,14 +62,14 @@
     { id: 'crown', slot: 'head', name: 'Корона Жанны', lvl: 70, b: { tap: 86 } },
     { id: 'halo', slot: 'head', name: 'Нимб олда', lvl: 88, b: { tap: 100 } },
     // одежда — удача
-    { id: 'scarf', slot: 'body', name: 'Шарфик', lvl: 5, b: { luck: 8 } },
-    { id: 'hoodie', slot: 'body', name: 'Худи НДН', lvl: 13, b: { luck: 14 } },
-    { id: 'stripes', slot: 'body', name: 'Тельняшка', lvl: 23, b: { luck: 21 } },
-    { id: 'denim', slot: 'body', name: 'Джинсовка', lvl: 35, b: { luck: 28 } },
-    { id: 'dealer', slot: 'body', name: 'Жилет крупье', lvl: 48, b: { luck: 35 } },
-    { id: 'leather', slot: 'body', name: 'Кожанка', lvl: 62, b: { luck: 41 } },
-    { id: 'tux', slot: 'body', name: 'Смокинг', lvl: 78, b: { luck: 46 } },
-    { id: 'mantle', slot: 'body', name: 'Мантия удачи', lvl: 95, b: { luck: 50 } },
+    { id: 'scarf', slot: 'body', name: 'Оранжевый шарф', lvl: 5, b: { luck: 8, tap: 6 } },
+    { id: 'hoodie', slot: 'body', name: 'Thrasher', lvl: 13, b: { luck: 14, tap: 10 } },
+    { id: 'stripes', slot: 'body', name: 'Кофта в полоску', lvl: 23, b: { luck: 21, tap: 15 } },
+    { id: 'denim', slot: 'body', name: 'Вязанная кофта', lvl: 35, b: { luck: 28, tap: 20 } },
+    { id: 'dealer', slot: 'body', name: 'Костюм крупье', lvl: 48, b: { luck: 35, tap: 25 } },
+    { id: 'leather', slot: 'body', name: 'Гламурная шуба', lvl: 62, b: { luck: 41, tap: 30 } },
+    { id: 'redmerch', slot: 'body', name: 'Красный мерч', lvl: 70, b: { luck: 44, tap: 33 } },
+    { id: 'tux', slot: 'body', name: 'Смокинг', lvl: 78, b: { luck: 46, tap: 35 } },
     // аксессуары — всё понемногу
     { id: 'bell', slot: 'acc', name: 'Колокольчик', lvl: 4, b: { inc: 4, tap: 4 } },
     { id: 'vans', slot: 'acc', name: 'Серые вансы', lvl: 12, b: { tap: 10, luck: 6 } },
@@ -76,22 +81,39 @@
     { id: 'coin', slot: 'acc', name: 'Счастливая монетка', lvl: 84, b: { luck: 30 } },
     { id: 'collar', slot: 'acc', name: 'Алмазный ошейник', lvl: 99, b: { inc: 40, luck: 20 } },
     // за достижения (не продаются)
-    { id: 'parchment', slot: 'skin', name: 'Пергаментная', ach: 'lore_books', b: { inc: 18, luck: 4 } },
+    { id: 'parchment', slot: 'skin', name: 'Пергаментная', ach: 'lore_books', b: { inc: 18, tap: 12, luck: 4 } },
     { id: 'strykhat', slot: 'head', name: 'Шапка Стрыкало', ach: 'stryk', secret: true, b: { tap: 35, luck: 5 } }, // не видна, пока нет достижения
-    { id: 'cards', slot: 'body', name: 'Колода в рукаве', ach: 'durak_win', b: { luck: 18, inc: 6 } },
+    { id: 'oldmerch', slot: 'body', name: 'Старый мерч', ach: 'lore_people', b: { luck: 18, inc: 6, tap: 10 } },
     { id: 'badge', slot: 'acc', name: 'Значок тру фана', ach: 'ach_25', b: { inc: 15, tap: 15, luck: 10 } },
     // эксклюзивы за звёзды Telegram (цены — в netlify/functions/api/tg.mjs, STAR_ITEMS)
-    { id: 'stargaze', slot: 'skin', name: 'Звёздная Хината', star: true, b: { inc: 50, luck: 5 } },
-    { id: 'neon', slot: 'skin', name: 'Неоновая', star: true, b: { inc: 35, tap: 10 } },
+    { id: 'stargaze', slot: 'skin', name: 'Звёздная', star: true, b: { inc: 50, tap: 38, luck: 5 } },
+    { id: 'neon', slot: 'skin', name: 'Неоновая', star: true, b: { inc: 35, tap: 30 } },
     { id: 'starcrown', slot: 'head', name: 'Корона из звёзд', star: true, b: { tap: 80, luck: 5 } },
-    { id: 'nenew', slot: 'body', name: 'Худи «Не нью»', star: true, b: { luck: 40, inc: 5 } },
+    { id: 'nenew', slot: 'body', name: 'Худи НДН', star: true, b: { luck: 40, inc: 5, tap: 30 } },
+    { id: 'zhmerch', slot: 'body', name: 'Мерч Жанульки', star: true, b: { luck: 38, inc: 8, tap: 32 } },
     { id: 'zhguitar', slot: 'acc', name: 'Гитара Жанны', star: true, b: { inc: 25, tap: 25, luck: 10 } },
     { id: 'starcollar', slot: 'acc', name: 'Звёздный ошейник', star: true, b: { luck: 15, inc: 8 } },
   ];
+  const ITEMS = ALL_ITEMS.filter((x) => !SLOTS_OFF.has(x.slot));
   const ITEM = Object.fromEntries(ITEMS.map((x) => [x.id, x]));
+
+  /* ---------- картинки: слои 640×640 на одном холсте, просто накладываются (kotek-art.js делает dev/kotek_art.py) ---------- */
+  const ART = self.NDN_KOTEK_ART || {};
+  const artUrl = (id, small) => (ART[id] ? '/casino/assets/img/kotek/' + ART[id][small ? 1 : 0] : '');
+  /** Кошка в наряде: eq — { skin, head, body, acc } (id вещей). Без окраса — белая графика как на кнопках. */
+  function catHtml(eq) {
+    const skin = artUrl(eq.skin);
+    const base = artUrl('_base');
+    const layer = (u) => (u ? `<img class="kt-layer" src="${u}" alt="" draggable="false" decoding="async">` : '');
+    return `<span class="kt-cat${skin ? ' has-skin' : ''}">${skin ? layer(skin)
+      : `<span class="kt-art__fill"${base ? ` style="--base:url(${base})"` : ''}></span><span class="kt-art__sheen"${base ? ` style="--base:url(${base})"` : ''}></span>`}${
+      ['body', 'acc', 'head'].filter((s) => !SLOTS_OFF.has(s)).map((s) => layer(artUrl(eq[s]))).join('')}</span>`;
+  }
+  /** Что сейчас надето (только купленное). */
+  const wornNow = () => Object.fromEntries(Object.entries(K.eq).map(([s, id]) => [s, id && K.own[id] && ITEM[id] ? id : '']));
   const price = (it) => (it.ach || it.star ? 0 : nice(2.5 * lvlCost(it.lvl)));
-  /** Цена следующего уровня котэка в звёздах (сервер считает так же): до 30-го — 150, до 70-го — 300, до 100-го — 500. */
-  const starLvlPrice = () => (K.lvl >= MAX_LVL ? 0 : K.lvl + 1 <= 30 ? 150 : K.lvl + 1 <= 70 ? 300 : 500);
+  /** Цена следующего уровня котэка в звёздах (сервер считает так же): до 30-го — 10, до 70-го — 20, до 100-го — 35. */
+  const starLvlPrice = () => (K.lvl >= MAX_LVL ? 0 : K.lvl + 1 <= 30 ? 10 : K.lvl + 1 <= 70 ? 20 : 35);
 
   /* ---------- еда и игрушки: цена растёт вместе с котэком (около 5% от цены следующего уровня) ---------- */
   const foodBase = () => Math.max(20000, nice(0.05 * lvlCost(Math.min(K.lvl, MAX_LVL - 1))));
@@ -126,7 +148,7 @@
 
   /* ---------- бонусы ---------- */
   function totals() {
-    const r = { inc: LVL_INC * K.lvl, tap: 0, luck: 0 };
+    const r = { inc: LVL_INC * K.lvl, tap: LVL_INC * K.lvl, luck: 0 };   // уровень котэка: +0,5% к доходу и к мультитапу
     Object.values(K.eq).forEach((id) => {
       const it = ITEM[id];
       if (!it || !K.own[id]) return;
@@ -229,7 +251,7 @@
     const it = ITEM[id];
     if (!it || K.own[id]) return false;
     K.own[id] = Date.now();
-    if (!K.eq[it.slot]) K.eq[it.slot] = id;
+    if (!ITEM[K.eq[it.slot]]) K.eq[it.slot] = id;   // слот пуст или там убранная вещь
     N.save();
     return true;
   }
@@ -285,7 +307,7 @@
     el.innerHTML = `
       <div class="ghead"><h1>Котэк</h1><button class="icon-btn glass" data-rules aria-label="Как это работает">${ic('info')}</button></div>
       <section class="kt-hero glass">
-        <button class="kt-art" id="ktArt" type="button" aria-label="Погладить Хинату"><span class="kt-art__fill"></span><span class="kt-art__sheen"></span></button>
+        <button class="kt-art" id="ktArt" type="button" aria-label="Погладить Хинату"></button>
         <div class="kt-name"><b>Хината</b><span id="ktLvl"></span></div>
         <div class="kt-chips" id="ktChips"></div>
         <div class="kt-mood" id="ktMood"></div>
@@ -304,7 +326,7 @@
       <div class="seg kt-seg" id="ktSeg">${SLOTS.map(([id, n]) => `<button data-s="${id}" class="${id === slot ? 'on' : ''}">${n}</button>`).join('')}</div>
       <p class="kt-slot-hint" id="ktSlotHint"></p>
       <div class="upg-list" id="ktItems"></div>
-      <p class="footnote">Бонусы котэка работают, только пока Хината сыта. Голод идёт, даже когда сайт закрыт. Картинки вещей появятся позже.</p>`;
+      <p class="footnote">Бонусы котэка работают, только пока Хината сыта. Голод идёт, даже когда сайт закрыт.</p>`;
     $('#ktArt', el).addEventListener('click', pet);
     $('#ktSeg', el).addEventListener('click', (e) => {
       const b = e.target.closest('[data-s]');
@@ -316,7 +338,12 @@
     });
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-kt]');
-      if (!b || b.disabled) return;
+      if (!b) {
+        const card = e.target.closest('[data-pv-id]');
+        if (card) preview(card.dataset.pvId);
+        return;
+      }
+      if (b.disabled) return;
       const [a, id] = b.dataset.kt.split(':');
       if (a === 'up') levelUp();
       else if (a === 'food') buyFood(id);
@@ -326,8 +353,8 @@
       else if (a === 'star') N.stars && N.stars.buy('item_' + id);
     });
     N.onRules(el, `<h2>Как устроен котэк</h2>
-      <p><b>Уровни.</b> Хинату можно прокачать до 100 уровня. Каждый уровень даёт +${String(LVL_INC).replace('.', ',')}% к доходу в час и открывает новые вещи.</p>
-      <p><b>Вещи.</b> Надеть можно по одной в каждый слот: окрас — доход в час, голова — мультитап, одежда — удача, аксессуары — всего понемногу. Несколько вещей выдаются за достижения.</p>
+      <p><b>Уровни.</b> Хинату можно прокачать до 100 уровня. Каждый уровень даёт +${String(LVL_INC).replace('.', ',')}% к доходу в час и к мультитапу и открывает новые вещи.</p>
+      <p><b>Вещи.</b> Надеть можно один окрас и одну вещь одежды: окрас даёт доход в час и мультитап, одежда — удачу и мультитап. Нажми на вещь в гардеробе, чтобы примерить её до покупки. Некоторые вещи выдаются за достижения.</p>
       <p><b>Удача.</b> Казино забирает меньше: преимущество казино в слотах, краше, минёре, плинко и дайсе уменьшается. Но не ниже 0,5% — в долгую казино всё равно чуть в плюсе. На дурака и блэкджек удача не действует: там игра с людьми.</p>
       <p><b>Еда.</b> Миска даёт 24 ч сытости, запас — до ${SAT_MAX} ч. Игрушка вдвое замедляет голод. Сытость кончилась — все бонусы котэка на паузе, пока не покормишь.</p>
       <p><b>Потолки:</b> доход в час до +${CAP.inc}%, мультитап до ×${1 + CAP.tap / 100}, удача до ${CAP.luck}%.</p>`.replace('×2.5', '×2,5'));
@@ -335,7 +362,7 @@
     render();
     timer = setInterval(live, 1000);
   }
-  function unmount() { clearInterval(timer); if (offBal) offBal(); offBal = null; root = null; }
+  function unmount() { clearInterval(timer); if (offBal) offBal(); offBal = null; root = null; catKey = ''; }
 
   function render() {
     if (!root) return;
@@ -358,6 +385,7 @@
     bar.parentElement.classList.toggle('red', s <= 6);
     const tl = toyLeft() / HOUR;
     $('#ktToy', root).textContent = tl > 0 ? `Играет ещё ${hoursText(tl)} — голод вдвое медленнее` : '';
+    paintCat();
     $('#ktChips', root).innerHTML = SLOTS.map(([sl, n]) => {
       const it = ITEM[K.eq[sl]];
       return it && K.own[it.id] ? `<span class="kt-chip">${esc(it.name)}</span>` : '';
@@ -368,6 +396,49 @@
       ['Удача', '+' + pct(t.luck)],
     ].map(([k, v]) => `<div class="stat ${on ? '' : 'paused'}"><span>${k}</span><b>${v}</b>${on ? '' : '<small>на паузе</small>'}</div>`).join('');
   }
+  let catKey = '';
+  function paintCat() {
+    const eq = wornNow();
+    const key = JSON.stringify(eq);
+    if (key === catKey) return;
+    catKey = key;
+    $('#ktArt', root).innerHTML = catHtml(eq);
+  }
+
+  /* ---------- примерка: шторка с кошкой в этой вещи ---------- */
+  function preview(id) {
+    const it = ITEM[id];
+    if (!it) return;
+    N.haptic('light');
+    const own = !!K.own[id], on = K.eq[it.slot] === id;
+    const locked = !own && !it.star && (it.ach || K.lvl < it.lvl);
+    const eq = { ...wornNow(), [it.slot]: id };      // примеряем поверх того, что надето
+    let act = '';
+    if (own) act = `<button class="btn ${on ? 'btn-glass' : 'btn-primary'} block" data-pv="wear">${on ? 'Снять' : 'Надеть'}</button>`;
+    else if (it.star) act = `<button class="btn lg-btn block" data-pv="star">${ic('starf')} Купить за ${(N.stars && N.stars.itemPrice(it.id)) || ''}</button>`;
+    else if (!locked) act = `<button class="btn btn-primary block" data-pv="buy">${coin()} Купить за ${short(price(it))}</button>`;
+    const sl = SLOTS.find((x) => x[0] === it.slot);
+    const why = own ? (on ? 'Надето' : 'Куплено') : it.star ? 'Эксклюзив за звёзды Telegram' : it.ach ? `За достижение «${esc((N.ach && N.ach.name(it.ach)) || '')}»` : locked ? `Откроется на ${it.lvl} уровне котэка` : 'Примерка: так Хината будет выглядеть';
+    N.sheet({
+      html: `<div class="kt-prev">${catHtml(eq)}</div>
+        <h2 class="center">${esc(it.name)}</h2>
+        <p class="center kt-prev__b"><span class="gain">${bonusText(it.b)}</span></p>
+        <p class="center kt-prev__s">${sl[1]} · ${why}</p>
+        ${act ? `<div class="kt-prev__act">${act}</div>` : ''}`,
+      actions: [{ label: 'Закрыть' }],
+      onOpen(wrap, close) {
+        wrap.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-pv]');
+          if (!b) return;
+          close(null);
+          if (b.dataset.pv === 'wear') wear(id);
+          else if (b.dataset.pv === 'buy') buyItem(id);
+          else if (b.dataset.pv === 'star') N.stars && N.stars.buy('item_' + id);
+        });
+      },
+    });
+  }
+
   function renderUp() {
     const box = $('#ktUp', root);
     if (K.lvl >= MAX_LVL) {
@@ -378,7 +449,7 @@
     const next = ITEMS.filter((x) => !x.ach && x.lvl > K.lvl).sort((a, b) => a.lvl - b.lvl)[0];
     box.innerHTML = `<div class="upg glass">
       <div class="em" style="--c:#ffb340">${ic('rocket')}</div>
-      <div class="t"><b>Уровень ${K.lvl + 1}</b><span><span class="gain">+${String(LVL_INC).replace('.', ',')}% к доходу</span>${next ? ` · следующая вещь на ур. ${next.lvl}` : ''}</span></div>
+      <div class="t"><b>Уровень ${K.lvl + 1}</b><span><span class="gain">+${String(LVL_INC).replace('.', ',')}% к доходу и мультитапу</span>${next ? ` · следующая вещь на ур. ${next.lvl}` : ''}</span></div>
       <div class="kt-buys"><button class="buy" data-kt="up:" data-cost="${cost}">${coin()}${short(cost)}</button>
       <button class="buy star lg-btn" data-kt="starlvl:" aria-label="Уровень за ${starLvlPrice()} звёзд">${ic('starf')}${starLvlPrice()}</button></div>
     </div>`;
@@ -398,7 +469,7 @@
   const bonusText = (b) => [b.inc && `+${b.inc}% к доходу`, b.tap && `+${b.tap}% к мультитапу`, b.luck && `+${b.luck}% удачи`].filter(Boolean).join(' · ');
   function renderItems(anim) {
     const sl = SLOTS.find((x) => x[0] === slot);
-    $('#ktSlotHint', root).textContent = `${sl[1]}: ${sl[2].toLowerCase()}. Надета может быть одна вещь.`;
+    $('#ktSlotHint', root).textContent = `${sl[1]}: ${sl[2].toLowerCase()}. Надета может быть одна вещь. Нажми на вещь, чтобы примерить.`;
     // секретные вещи (шапка Стрыкало) не видны, пока не получены
     const grp = (x) => (x.star ? 1 : x.ach ? 2 : 0);
     const list = ITEMS.filter((x) => x.slot === slot && !(x.secret && !K.own[x.id])).sort((a, b) => grp(a) - grp(b) || (a.lvl || 0) - (b.lvl || 0));
@@ -412,8 +483,10 @@
       else if (it.ach) btn = `<button class="buy" disabled>${ic('trophy')}</button>`;
       else btn = `<button class="buy" data-kt="buy:${it.id}" data-cost="${price(it)}" ${locked ? 'disabled' : ''}>${coin()}${short(price(it))}</button>`;
       const sub = own ? (on ? 'Надето' : 'Куплено') : it.star ? 'Эксклюзив за звёзды Telegram' : it.ach ? `За достижение «${esc((N.ach && N.ach.name(it.ach)) || '')}»` : locked ? `Откроется на ${it.lvl} уровне` : 'Можно купить';
-      return `<div class="upg glass kt-item ${locked ? 'locked' : ''} ${on ? 'on' : ''} ${it.star ? 'is-star' : ''}">
-        <div class="em" style="--c:${on ? '#32d74b' : it.star ? '#ffd27a' : '#ffb340'}">${ic(on ? 'check' : it.star ? 'star' : 'cat')}</div>
+      const th = artUrl(it.id, true);
+      return `<div class="upg glass kt-item ${locked ? 'locked' : ''} ${on ? 'on' : ''} ${it.star ? 'is-star' : ''}" data-pv-id="${it.id}" role="button" tabindex="0" aria-label="Примерить: ${esc(it.name)}">
+        ${th ? `<div class="em kt-thumb"><img src="${th}" alt="" loading="lazy" decoding="async"></div>`
+          : `<div class="em" style="--c:${it.star ? '#ffd27a' : '#ffb340'}">${ic(it.star ? 'star' : 'cat')}</div>`}
         <div class="t"><b>${esc(it.name)}</b><span><span class="gain">${bonusText(it.b)}</span></span><span class="lv">${sub}</span></div>
         ${btn}
       </div>`;

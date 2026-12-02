@@ -250,7 +250,7 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   // каталог
   const shop = await call('GET', 'shop');
   assert.equal(shop.data.bot, true); assert.equal(shop.data.boosts.length, 12);
-  assert.deepEqual(shop.data.boosts.find((b) => b.id === 'boost_20_20'), { id: 'boost_20_20', mult: 20, min: 20, stars: 140 });
+  assert.deepEqual(shop.data.boosts.find((b) => b.id === 'boost_20_20'), { id: 'boost_20_20', mult: 20, min: 20, stars: 105 });
   // вход через Telegram: сначала не привязан, подделка не проходит
   assert.equal((await call('POST', 'tg/login', { initData: initData(TGU).replace('777001', '777002') })).status, 401);
   assert.equal((await call('POST', 'tg/login', { initData: initData(TGU, 2 * 86400) })).status, 401); // старые данные
@@ -267,17 +267,18 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   assert.equal((await call('POST', 'tg/login', { initData: initData(TGU) })).data.linked, false);
   // счёт: цена из каталога, уровень котэка по сохранению
   let inv = await call('POST', 'shop/invoice', { product: 'boost_10_5' }, A);
-  assert.equal(inv.data.stars, 40); assert.ok(inv.data.url.startsWith('https://t.me/'));
+  assert.equal(inv.data.stars, 30); assert.ok(inv.data.url.startsWith('https://t.me/'));
   const ci = sent.find((x) => x.method === 'createInvoiceLink').body;
-  assert.equal(ci.currency, 'XTR'); assert.equal(ci.prices[0].amount, 40); assert.ok(ci.payload.startsWith('boost_10_5|u_'));
+  assert.equal(ci.currency, 'XTR'); assert.equal(ci.prices[0].amount, 30); assert.ok(ci.payload.startsWith('boost_10_5|u_'));
   assert.equal((await call('POST', 'shop/invoice', { product: 'boost_7_5' }, A)).data.error, 'no_product');
-  assert.equal((await call('POST', 'shop/invoice', { product: 'item_zhguitar' }, A)).data.stars, 500);
+  assert.equal((await call('POST', 'shop/invoice', { product: 'item_stargaze' }, A)).data.stars, 200);
+  assert.equal((await call('POST', 'shop/invoice', { product: 'item_zhguitar' }, A)).data.error, 'no_product'); // аксессуары пока не продаются
   const cur = (await call('GET', 'save', null, A)).data;
   const up = async (lvl) => (await call('PUT', 'save', { rev: (await call('GET', 'save', null, A)).data.rev, device: 'test', save: { ...cur.save, kotek: { lvl } } }, A));
   assert.equal((await up(29)).status, 200);
-  assert.equal((await call('POST', 'shop/invoice', { product: 'kotek_lvl' }, A)).data.stars, 150);
-  await up(30); assert.equal((await call('POST', 'shop/invoice', { product: 'kotek_lvl' }, A)).data.stars, 300);
-  await up(70); assert.equal((await call('POST', 'shop/invoice', { product: 'kotek_lvl' }, A)).data.stars, 500);
+  assert.equal((await call('POST', 'shop/invoice', { product: 'kotek_lvl' }, A)).data.stars, 10);
+  await up(30); assert.equal((await call('POST', 'shop/invoice', { product: 'kotek_lvl' }, A)).data.stars, 20);
+  await up(70); assert.equal((await call('POST', 'shop/invoice', { product: 'kotek_lvl' }, A)).data.stars, 35);
   await up(100); assert.equal((await call('POST', 'shop/invoice', { product: 'kotek_lvl' }, A)).data.error, 'kotek_max');
   await up(5);
   // webhook: без секрета — 403
@@ -289,15 +290,15 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   const secret = sent.find((x) => x.method === 'setWebhook').body.secret_token;
   assert.equal(sent.find((x) => x.method === 'setWebhook').body.url, 'https://ndn-hub.netlify.app/api/tg/webhook');
   const akey = ci.payload.split('|')[1];
-  let r = await (await hook({ update_id: 2, pre_checkout_query: { id: 'pq1', currency: 'XTR', total_amount: 40, invoice_payload: 'boost_10_5|' + akey } }, secret)).json();
+  let r = await (await hook({ update_id: 2, pre_checkout_query: { id: 'pq1', currency: 'XTR', total_amount: 30, invoice_payload: 'boost_10_5|' + akey } }, secret)).json();
   assert.deepEqual(r, { method: 'answerPreCheckoutQuery', pre_checkout_query_id: 'pq1', ok: true });
-  r = await (await hook({ update_id: 3, pre_checkout_query: { id: 'pq2', currency: 'XTR', total_amount: 40, invoice_payload: 'boost_10_5|u_nobody' } }, secret)).json();
+  r = await (await hook({ update_id: 3, pre_checkout_query: { id: 'pq2', currency: 'XTR', total_amount: 30, invoice_payload: 'boost_10_5|u_nobody' } }, secret)).json();
   assert.equal(r.ok, false); assert.ok(r.error_message);
   const pay = (cid, p, stars) => hook({ update_id: 4, message: { chat: { id: 777001, type: 'private' }, from: { id: 777001 }, successful_payment: { currency: 'XTR', total_amount: stars, invoice_payload: p + '|' + akey, telegram_payment_charge_id: cid } } }, secret);
-  r = await (await pay('ch1', 'boost_10_5', 40)).json(); assert.equal(r.method, 'sendMessage');
-  await pay('ch1', 'boost_10_5', 40);                      // повтор того же события не задвоит покупку
-  await pay('ch2', 'kotek_lvl', 150);
-  await pay('ch3', 'item_neon', 250);
+  r = await (await pay('ch1', 'boost_10_5', 30)).json(); assert.equal(r.method, 'sendMessage');
+  await pay('ch1', 'boost_10_5', 30);                      // повтор того же события не задвоит покупку
+  await pay('ch2', 'kotek_lvl', 10);
+  await pay('ch3', 'item_neon', 120);
   sv2 = await call('GET', 'save', null, A); assert.equal(sv2.data.shop.pending, 3);
   assert.equal((await call('POST', 'shop/invoice', { product: 'kotek_lvl' }, A)).data.title, 'Уровень котэка 7'); // 5 + 1 в очереди
   const [c1, c2] = await Promise.all([call('POST', 'shop/claim', null, A), call('POST', 'shop/claim', null, A)]);
@@ -310,14 +311,14 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   r = await (await hook({ update_id: 6, message: { chat: { id: 1, type: 'private' }, text: '/start' } }, secret)).json();
   assert.equal(r.reply_markup.inline_keyboard[0][0].web_app.url, 'https://ndn-hub.netlify.app/');
   // модераторы видят покупки, возврат — только постоянные; невыданная покупка после возврата не выдаётся
-  await pay('ch4', 'boost_5_5', 30);
-  let pl = await call('GET', 'tg/purchases', null, V); assert.equal(pl.data.total, 470); assert.equal(pl.data.list[0].name, 'riverskyq');
+  await pay('ch4', 'boost_5_5', 23);
+  let pl = await call('GET', 'tg/purchases', null, V); assert.equal(pl.data.total, 183); assert.equal(pl.data.list[0].name, 'riverskyq');
   assert.equal((await call('GET', 'tg/purchases', null, PT)).status, 403);
   assert.equal((await call('POST', 'tg/refund', { id: 'ch4' }, V)).data.error, 'root_only');
   assert.equal((await call('POST', 'tg/refund', { id: 'ch4' }, A)).data.ok, true);
   assert.deepEqual(sent.filter((x) => x.method === 'refundStarPayment').map((x) => x.body), [{ user_id: 777001, telegram_payment_charge_id: 'ch4' }]);
   assert.equal((await call('POST', 'shop/claim', null, A)).data.items.length, 0);
-  assert.equal((await call('GET', 'tg/purchases', null, A)).data.total, 440);
+  assert.equal((await call('GET', 'tg/purchases', null, A)).data.total, 160);
   // вещи за звёзды есть в котэке
   const kt = fs.readFileSync(new URL('../public/casino/assets/js/kotek.js', import.meta.url), 'utf8');
   const { STAR_ITEMS } = await import('../netlify/functions/api/tg.mjs');

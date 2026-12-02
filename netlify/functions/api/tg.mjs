@@ -33,15 +33,16 @@ const hookSecret = () => sha('ndn-tg-hook:' + token()).slice(0, 48);
 /* ---------- каталог: цены в звёздах ---------- */
 // мультитап: [множитель, минуты, звёзды]
 export const BOOSTS = [
-  [5, 5, 30], [5, 10, 38], [5, 20, 50],
-  [10, 5, 40], [10, 10, 55], [10, 20, 80],
-  [15, 5, 50], [15, 10, 70], [15, 20, 110],
-  [20, 5, 60], [20, 10, 90], [20, 20, 140],
+  [5, 5, 23], [5, 10, 29], [5, 20, 38],
+  [10, 5, 30], [10, 10, 41], [10, 20, 60],
+  [15, 5, 38], [15, 10, 53], [15, 20, 83],
+  [20, 5, 45], [20, 10, 68], [20, 20, 105],
 ];
 // эксклюзивные вещи котэка (названия и бонусы — в public/casino/assets/js/kotek.js, star: true)
-export const STAR_ITEMS = { stargaze: 400, neon: 250, starcrown: 350, nenew: 300, zhguitar: 500, starcollar: 150 };
-/** Цена следующего уровня котэка: до 30-го — 150, до 70-го — 300, до 100-го — 500. */
-export const kotekPrice = (lvl) => (lvl >= 100 ? 0 : lvl + 1 <= 30 ? 150 : lvl + 1 <= 70 ? 300 : 500);
+// головные уборы и аксессуары (starcrown 350, zhguitar 500, starcollar 150) пока убраны с сайта и не продаются
+export const STAR_ITEMS = { stargaze: 200, neon: 120, nenew: 100, zhmerch: 150 };
+/** Цена следующего уровня котэка: до 30-го — 10, до 70-го — 20, до 100-го — 35. */
+export const kotekPrice = (lvl) => (lvl >= 100 ? 0 : lvl + 1 <= 30 ? 10 : lvl + 1 <= 70 ? 20 : 35);
 
 const boostId = ([m, min]) => `boost_${m}_${min}`;
 function product(id, lvl) {
@@ -303,7 +304,7 @@ export async function tgHandler(req, route) {
         ok: true, bot: !!token(), name: BOT,
         items: STAR_ITEMS,
         boosts: BOOSTS.map(([mult, min, stars]) => ({ id: boostId([mult, min]), mult, min, stars })),
-        kotek: [[30, 150], [70, 300], [100, 500]],
+        kotek: [[30, 10], [70, 20], [100, 35]],
       });
     }
     if (route === 'shop/invoice' && m === 'POST') return await invoice(req);

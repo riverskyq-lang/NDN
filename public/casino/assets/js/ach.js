@@ -40,7 +40,7 @@
     { id: 'mines_20', g: 'Игры', n: 'Сапёр', d: 'Забрать в минёре ×20 и больше', r: 1e5, ok: () => F.mines20 },
     { id: 'plinko_100', g: 'Игры', n: 'В самую лунку', d: 'Поймать в плинко ×100 и больше', r: 2e5, ok: () => F.plinko100 },
     { id: 'dice_20', g: 'Игры', n: 'Против шансов', d: 'Выиграть в дайсе с шансом 5% и меньше', r: 5e4, ok: () => F.dice20 },
-    { id: 'durak_win', g: 'Игры', n: 'Не дурак', d: 'Выиграть партию в дурака на ставку', r: 1e5, item: 'cards', ok: () => F.durak },
+    { id: 'durak_win', g: 'Игры', n: 'Не дурак', d: 'Выиграть партию в дурака на ставку', r: 1e5, ok: () => F.durak },
     { id: 'bj_win', g: 'Игры', n: 'Очко', d: 'Выиграть у дилера в блэкджек', r: 25e3, ok: () => F.bj },
     // баланс
     { id: 'bal_1m', g: 'Баланс', n: 'Миллионер', d: 'Накопить 1 000 000', r: 5e4, p: () => [S.balance, 1e6] },
@@ -66,7 +66,7 @@
     { id: 'kt_10', g: 'Котэк', n: 'Котэк растёт', d: 'Прокачать Хинату до 10 уровня', r: 5e5, p: () => [K().lvl, 10] },
     { id: 'kt_50', g: 'Котэк', n: 'Взрослая Хината', d: 'Прокачать Хинату до 50 уровня', r: 5e7, p: () => [K().lvl, 50] },
     { id: 'kt_100', g: 'Котэк', n: 'Хината-легенда', d: 'Прокачать Хинату до 100 уровня', r: 1e10, p: () => [K().lvl, 100] },
-    { id: 'kt_outfit', g: 'Котэк', n: 'Модница', d: 'Надеть вещи во все 4 слота', r: 1e6, p: () => [Object.values(K().eq).filter((id) => id && K().own[id]).length, 4] },
+    { id: 'kt_outfit', g: 'Котэк', n: 'Модница', d: 'Надеть на Хинату окрас и одежду', r: 1e6, p: () => [['skin', 'body'].filter((s) => K().eq[s] && K().own[K().eq[s]]).length, 2] },
     { id: 'kt_pet', g: 'Котэк', n: 'Мур-мур', d: 'Погладить Хинату 100 раз', r: 2e4, p: () => [K().pets || 0, 100] },
     { id: 'kt_week', g: 'Котэк', n: 'Ни дня без корма', d: '7 дней подряд заходить к сытой Хинате', r: 2e6, p: () => [TR.fedStreak || 0, 7] },
     // хаб и лор
@@ -74,13 +74,14 @@
     { id: 'hub_likes', g: 'Хаб и лор', n: 'Народное мнение', d: 'Собрать 10 лайков на своих мнениях', r: 5e5, p: () => [(social() || {}).likes || 0, 10] },
     { id: 'hub_like', g: 'Хаб и лор', n: 'Сердечко', d: 'Лайкнуть чужое мнение в хабе', r: 1e4, p: () => [(social() || {}).given || 0, 1] },
     { id: 'lore_books', g: 'Хаб и лор', n: 'Летописец', d: 'Раскрыть все книги в лоре', r: 2e5, item: 'parchment', p: () => { const l = lore(); return [(l.b || []).length, (l.n && l.n.b) || 9]; } },
-    { id: 'lore_people', g: 'Хаб и лор', n: 'Знаю всех', d: 'Открыть всех людей в лоре', r: 2e5, p: () => { const l = lore(); return [(l.p || []).length, (l.n && l.n.p) || 32]; } },
+    { id: 'lore_people', g: 'Хаб и лор', n: 'Знаю всех', d: 'Открыть всех людей в лоре', r: 2e5, item: 'oldmerch', p: () => { const l = lore(); return [(l.p || []).length, (l.n && l.n.p) || 32]; } },
     // аккаунт
     { id: 'account', g: 'Аккаунт', n: 'Свой человек', d: 'Создать аккаунт', r: 2e4, ok: () => !!(N.account && N.account.user) },
     { id: 'top10', g: 'Аккаунт', n: 'В десятке', d: 'Попасть в топ-10 рейтинга, где больше 10 игроков', r: 1e6, ok: () => F.top10 },
     { id: 'ach_25', g: 'Аккаунт', n: 'Тру фан', d: 'Получить 25 достижений', r: 1e6, item: 'badge', p: () => [done(), 25] },
   ];
   const BY = Object.fromEntries(LIST.map((a) => [a.id, a]));
+  const hasItem = (a) => !!(a.item && N.kotek && N.kotek.ITEM[a.item]);   // вещи убранных слотов не показываем
   const isDone = (a) => (a.ok ? !!a.ok() : (() => { const [c, g] = a.p(); return c >= g; })());
   const progress = (a) => (a.p ? a.p() : null);
 
@@ -106,6 +107,8 @@
   const soon = () => { if (!checkT) checkT = setTimeout(() => { checkT = 0; check(); }, 700); };
   function check() {
     const fresh = [];
+    // награда сменилась (например, «Знаю всех» → «Старый мерч»): выдать тем, у кого достижение уже есть
+    if (N.kotek) LIST.forEach((a) => { if (a.item && S.ach[a.id]) N.kotek.grant(a.item); });
     // по кругу: «Тру фан» может открыться от только что полученных
     for (let pass = 0; pass < 2; pass++) {
       for (const a of LIST) {
@@ -131,7 +134,7 @@
     if (active) { N.audio.big(); N.haptic('success'); }
     N.fx.burst(innerWidth / 2, innerHeight * 0.35, Math.min(160, 60 + fresh.length * 10));
     if (fresh.length <= 2) {
-      fresh.forEach((a, i) => setTimeout(() => N.toast(`${ic('trophy', 'ti')} <b>${esc(a.n)}</b> · +${short(a.r)}${a.item && items.length ? ` и вещь для котэка` : ''}`, 'win long'), i * 600));
+      fresh.forEach((a, i) => setTimeout(() => N.toast(`${ic('trophy', 'ti')} <b>${esc(a.n)}</b> · +${short(a.r)}${hasItem(a) && items.length ? ` и вещь для котэка` : ''}`, 'win long'), i * 600));
     } else {
       N.sheet({
         html: `${N.bigIco('trophy', '#ffd27a')}<h2 class="center">Новые достижения: ${fresh.length}</h2>
@@ -152,7 +155,7 @@
       <span class="ach__ic">${ic(got ? 'trophy' : hidden ? 'lock' : 'trophy')}</span>
       <span class="ach__t"><b>${hidden ? '???' : esc(a.n)}</b><small>${hidden ? 'Секретное достижение' : esc(a.d)}</small>
         ${pr && pr[1] > 1 ? `<span class="bar"><i style="width:${Math.min(100, (pr[0] / pr[1]) * 100).toFixed(1)}%"></i></span><small class="ach__p">${fmtP(Math.min(pr[0], pr[1]))} / ${fmtP(pr[1])}</small>` : ''}</span>
-      <span class="ach__r">${coin()}${short(a.r)}${a.item ? '<small>+ вещь котэку</small>' : ''}</span>
+      <span class="ach__r">${coin()}${short(a.r)}${hasItem(a) ? '<small>+ вещь котэку</small>' : ''}</span>
     </div>`;
   }
   function summaryHtml() {

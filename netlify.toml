@@ -27,6 +27,12 @@
   [headers.values]
     Cache-Control = "public, max-age=604800"
 
+# картинки котэка: в имени файла хеш содержимого, новая картинка = новое имя, поэтому кеш на год
+[[headers]]
+  for = "/casino/assets/img/kotek/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
 [[headers]]
   for = "/assets/sound/*"
   [headers.values]
