@@ -157,6 +157,7 @@ npm run seed            # тестовые аккаунты (пароль secret
 | Казино | см. файлы в `public/casino/assets/js/`. Ссылки на лор и хаб — в `app.js` (`LORE_URL`, `HUB_URL`) |
 | Уровни | `public/casino/assets/js/levels.js` и `netlify/functions/api/lib.mjs` (одинаково) |
 | Котэк: цены, вещи, бонусы | `public/casino/assets/js/kotek.js` |
+| Лор текстом для Google и ИИ | `netlify/lore-static.mjs` — собирается сам из `public/lore/data.json` при деплое (`/lore/text/`, `/llms.txt`) |
 | Картинки котэка | исходники кладём в папку с подпапками `окрасы/`, `одежда/` (готовые PNG без фона — в `одежда/png/`), имя файла → id вещи в `FILES` в `dev/kotek_art.py`; затем `python3 dev/kotek_art.py <папка>` |
 | Достижения | `public/casino/assets/js/ach.js` |
 | Лор | тексты — `public/lore/data.json`, вёрстка — `public/lore/index.html` |

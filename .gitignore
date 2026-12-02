@@ -1,3 +1,5 @@
 node_modules/
 .netlify/
 dev/kotek-base-src.jpg
+public/lore/text/
+public/llms.txt
