@@ -20,7 +20,7 @@
     if (m) return `мультитап ×${m[1]} на ${m[2]} мин`;
     if (p === 'kotek_lvl') return 'уровень котэка';
     m = /^item_([a-z]+)$/.exec(p);
-    return m && N.kotek && N.kotek.ITEM[m[1]] ? N.kotek.ITEM[m[1]].name : p;
+    return m && N.inv && N.inv.item(m[1]) ? N.inv.item(m[1]).name : p;
   };
   let stars = null;
   async function loadStars() {

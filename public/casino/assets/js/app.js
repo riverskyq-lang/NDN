@@ -14,7 +14,7 @@
     { id: 'mines', name: 'Минёр', sub: 'Алмазы и мины', icon: 'mines', c: '#3ee08f' },
     { id: 'plinko', name: 'Плинко', sub: 'Шарик решит', icon: 'plinko', c: '#7aa2ff', tag: '×1000' },
     { id: 'dice', name: 'Дайс', sub: 'Больше или меньше', icon: 'dice', c: '#a07bff' },
-    { id: 'bonus', name: 'Колесо', sub: 'Раз в 3 часа', icon: 'wheel', c: '#ff6b9a' },
+    { id: 'wheel', name: 'Колесо', sub: 'Халява раз в 3 часа', icon: 'wheel', c: '#ff6b9a' },
   ];
   const GAME_NAME = { slots: 'Слоты', crash: 'Краш', mines: 'Минёр', plinko: 'Плинко', dice: 'Дайс', bj: 'Блэкджек', durak: 'Дурак' };
   const GAME_ICON = { bj: 'cards', durak: 'fan' };
@@ -55,7 +55,7 @@
           ${GAMES.map((g) => `
             <a class="tile glass" href="#/${g.id}" style="--tint:${g.c}">
               <div class="tile-ic">${ic(g.icon)}</div>
-              ${g.id === 'bonus' ? (wheelReady ? '<span class="tag">готово</span>' : '') : g.tag ? `<span class="tag">${g.tag}</span>` : ''}
+              ${g.id === 'wheel' ? (wheelReady ? '<span class="tag">готово</span>' : '') : g.tag ? `<span class="tag">${g.tag}</span>` : ''}
               <div><b>${g.name}</b><span>${g.sub}</span></div>
             </a>`).join('')}
         </div>
@@ -203,12 +203,14 @@
         <div id="pAcc" class="acc-wrap"></div>
         <h2 class="section-title">Достижения</h2>
         <div id="pAch">${N.ach.summaryHtml()}</div>
+        ${N.promo ? N.promo.html() : ''}
         <h2 class="section-title">Статистика</h2>
         <div class="stats-grid" id="pStats">${statsHtml()}</div>
         <h2 class="section-title">Последние ставки</h2>
         <div class="list glass" id="pHist">${historyHtml()}</div>
         <h2 class="section-title">Настройки</h2>
         <div class="list glass">
+          <button class="row btn-row" id="pKotek">${N.ico('cat', '#ffb340', 'ic')}<span class="t">Имя котэка<small id="pKotekName">${esc(N.kotek ? N.kotek.name : 'Хината')}</small></span>${ic('chev')}</button>
           <label class="row">${N.ico('sound', '#ffb340', 'ic')}<span class="t">Звук</span><span class="switch"><input type="checkbox" id="sSound" ${S.settings.sound ? 'checked' : ''}><i></i></span></label>
           <label class="row">${N.ico('vibrate', '#a07bff', 'ic')}<span class="t">Вибрация<small>На iPhone — iOS 18 и новее</small></span><span class="switch"><input type="checkbox" id="sHap" ${S.settings.haptics ? 'checked' : ''}><i></i></span></label>
           <button class="row btn-row" id="pInstall">${N.ico('plus-sq', '#32d74b', 'ic')}<span class="t">Установить как приложение</span>${ic('chev')}</button>
@@ -219,6 +221,7 @@
         <p class="footnote">«Не для нью» — шуточный проект. Монеты ничего не стоят, их нельзя купить или вывести.<br>Играй в реальные казино ответственно, а лучше — не играй.</p>
         <div class="lore-links"><a class="lore-link" href="${HUB_URL}">← ндн хаб</a><a class="lore-link" href="${LORE_URL}">лор ндн</a></div>`;
       N.account.card($('#pAcc', el));
+      if (N.promo) N.promo.bind(el);
       $('#pAva', el).addEventListener('click', () => { N.haptic('light'); N.account.avatarMenu(); });
       offAva = N.account.onChange(() => { const b = $('#pAva', el); if (b) b.innerHTML = profAva(); });
 
@@ -230,6 +233,7 @@
       $('#sSound', el).addEventListener('change', (e) => { S.settings.sound = e.target.checked; N.save(); if (S.settings.sound) N.audio.coin(); });
       $('#sHap', el).addEventListener('change', (e) => { S.settings.haptics = e.target.checked; N.save(); N.haptic('medium'); });
       $('#pInstall', el).addEventListener('click', installHelp);
+      $('#pKotek', el).addEventListener('click', () => { if (N.kotek) N.kotek.renameSheet(); });
       $('#pExport', el).addEventListener('click', exportSave);
       $('#pImport', el).addEventListener('click', importSave);
       $('#pReset', el).addEventListener('click', async () => {
@@ -343,6 +347,7 @@
   N.tapper.tick();
   setInterval(N.tapper.tick, 1000);
   N.account.init();
+  if (N.inv) N.inv.init();
   if (N.isNew) setTimeout(welcome, 350);
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

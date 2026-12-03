@@ -11,6 +11,7 @@
  *   PUT  /api/save         (auth) { save, rev, device }       → { rev } | 409 { rev, save, device }
  *   GET  /api/leaderboard  (auth — необязательно)             → { at, byBalance, byLevel, me }
  *   /api/rooms…            — см. rooms.mjs
+ *   /api/inv…              — инвентарь Хинаты, кейсы, НДН коины — см. inv.mjs
  *   /api/comments…, /api/avatar…, /api/player, /api/admin/…, /api/suggestions — см. social.mjs
  */
 import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -21,6 +22,7 @@ import {
 import { roomsHandler } from './rooms.mjs';
 import { socialHandler, nameLock, clearNameLock, socialStats } from './social.mjs';
 import { tgHandler, shopState } from './tg.mjs';
+import { invHandler } from './inv.mjs';
 
 const NAME_RE = /^[A-Za-zА-Яа-яЁё0-9_.-]{3,20}$/;
 
@@ -217,6 +219,7 @@ export default async (req, context) => {
     if (route === 'leaderboard' && m === 'GET') return await leaderboard(req);
     if (route === 'health') return json({ ok: true });
     if (route === 'shop' || route.startsWith('shop/') || route.startsWith('tg/')) return await tgHandler(req, route);
+    if (route === 'inv' || route.startsWith('inv/')) return await invHandler(req, route);
     const social = await socialHandler(req, route, context);
     if (social) return social;
     return fail('not_found', 404);

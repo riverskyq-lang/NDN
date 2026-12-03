@@ -19,6 +19,8 @@
  *   ndn-meta/stars → { total, list: [{ id, at, key, name, p, stars, tg, r? }] } — последние 300 покупок для модераторов
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { grantStar, revokeStar } from './inv.mjs';
+import { ITEMS as CATALOG_ITEMS } from './catalog.mjs';
 import {
   store, users, meta, json, fail, body, auth, sha, userKey, mutateJSON, newSession, avatarUrl, isModKey, ROOT_MODS, logMod,
 } from './lib.mjs';
@@ -38,9 +40,8 @@ export const BOOSTS = [
   [15, 5, 38], [15, 10, 53], [15, 20, 83],
   [20, 5, 45], [20, 10, 68], [20, 20, 105],
 ];
-// эксклюзивные вещи котэка (названия и бонусы — в public/casino/assets/js/kotek.js, star: true)
-// головные уборы и аксессуары (starcrown 350, zhguitar 500, starcollar 150) пока убраны с сайта и не продаются
-export const STAR_ITEMS = { stargaze: 200, neon: 120, nenew: 100, zhmerch: 150 };
+// эксклюзивные вещи котэка: цены в звёздах — поле stars у вещей с star: true в catalog.mjs
+export const STAR_ITEMS = Object.fromEntries(CATALOG_ITEMS.filter((x) => x.star && x.stars).map((x) => [x.id, x.stars]));
 /** Цена следующего уровня котэка: до 30-го — 10, до 70-го — 20, до 100-го — 35. */
 export const kotekPrice = (lvl) => (lvl >= 100 ? 0 : lvl + 1 <= 30 ? 10 : lvl + 1 <= 70 ? 20 : 35);
 
@@ -128,6 +129,8 @@ async function claim(req) {
     const t = Date.now();
     return { list: list.map((x) => (!x.c && !x.r ? { ...x, c: t } : x)) };
   }, { create: true });
+  // вещи за звёзды сразу кладём в инвентарь (inv.mjs)
+  if (got.length) await grantStar(a, got).catch((e) => console.error('grantStar', e));
   return json({ items: got.map(({ id, p, stars, at }) => ({ id, p, stars, at })) });
 }
 
@@ -292,6 +295,7 @@ async function refund(req) {
   // не забранная покупка после возврата уже не выдастся
   await mutateJSON(purchases(), e.key, (cur) => cur && { list: cur.list.map((x) => (x.id === id ? { ...x, r: t } : x)) });
   await mutateJSON(meta(), 'stars', (cur) => ({ ...cur, total: Math.max(0, cur.total - e.stars), list: cur.list.map((x) => (x.id === id ? { ...x, r: t } : x)) }));
+  await revokeStar(e.key, id);   // вещь из этой покупки забираем из инвентаря
   await logMod(a.user.name, 'stars_refund', e.name, `${e.stars}⭐ · ${e.p}`);
   return json({ ok: true });
 }

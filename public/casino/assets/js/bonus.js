@@ -1,4 +1,5 @@
-/* Бонусы: колесо халявы, мамин перевод, промокоды */
+/* Халява: колесо (страница «Колесо» в лобби казино, #/wheel) с «Мама, дай денег» и промокоды (карточка в профиле).
+   Отдельной вкладки «Бонусы» больше нет — на её месте «Кейсы». */
 (() => {
   'use strict';
   const N = NDN, S = N.S, B = S.bonus;
@@ -61,7 +62,7 @@
     root = el;
     spinning = false;
     el.innerHTML = `
-      <div class="ghead"><h1>Бонусы</h1></div>
+      ${N.head('Колесо')}
       <div class="wheel-wrap glass">
         <div class="wheel-box">
           <div class="wheel-pin"></div>
@@ -75,24 +76,11 @@
         <div class="t"><b>Мама, дай денег</b><span id="momS"></span></div>
         <button class="btn btn-sm btn-glass" id="momBtn">Попросить</button>
       </div>
-      <div class="bonus-card glass" style="display:block">
-        <div style="display:flex;gap:12px;align-items:center">
-          ${N.ico('ticket', '#ff6b9a', 'em')}
-          <div class="t"><b>Промокод</b><span>Подсказка: название казино, слитно</span></div>
-        </div>
-        <form class="promo-row" id="pcForm" autocomplete="off">
-          <input class="text-input" id="pcIn" placeholder="Введи код" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="20" aria-label="Промокод">
-          <button class="btn btn-primary btn-sm" style="height:48px" type="submit">OK</button>
-        </form>
-      </div>
-      <a class="bonus-card glass" href="#/tap">
-        ${N.ico('tap', '#ffb340', 'em')}
-        <div class="t"><b>Тапалка</b><span>Главный источник монет. Тапай и качай доход в час</span></div>
-        ${N.ic('chev')}
-      </a>`;
+      <p class="footnote">Промокоды — в профиле.</p>`;
     $('#wBtn', el).addEventListener('click', spin);
     $('#momBtn', el).addEventListener('click', mom);
-    $('#pcForm', el).addEventListener('submit', (e) => { e.preventDefault(); redeem(); });
+    N.onRules(el, `<h2>Халява</h2><p><b>Колесо</b> можно крутить бесплатно раз в 3 часа.</p>
+      <p><b>Мама</b> переводит ${fmt(MOM_SUM)}, если на счету меньше ${MOM_MIN}, — не чаще раза в 10 минут.</p>`);
     ui();
     timer = setInterval(ui, 1000);
   }
@@ -195,8 +183,20 @@
     ui();
   }
 
-  function redeem() {
-    const inp = $('#pcIn', root);
+  /* промокод — карточка в профиле (app.js вставляет promoHtml и вызывает bindPromo) */
+  const promoHtml = () => `<div class="bonus-card glass promo-card">
+      <div class="promo-card__h">${N.ico('ticket', '#ff6b9a', 'em')}
+        <div class="t"><b>Промокод</b><span>Подсказка: название казино, слитно</span></div></div>
+      <form class="promo-row" id="pcForm" autocomplete="off">
+        <input class="text-input" id="pcIn" placeholder="Введи код" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="20" aria-label="Промокод">
+        <button class="btn btn-primary btn-sm" style="height:48px" type="submit">OK</button>
+      </form>
+    </div>`;
+  function bindPromo(el) {
+    const f = $('#pcForm', el);
+    if (f) f.addEventListener('submit', (e) => { e.preventDefault(); redeem($('#pcIn', el)); });
+  }
+  function redeem(inp) {
     const code = inp.value.toUpperCase().replace(/Ё/g, 'Е').replace(/[^A-ZА-Я0-9]/g, '');
     if (!code) return;
     inp.blur();
@@ -220,5 +220,8 @@
     N.audio.coin(); N.haptic('success');
   }
 
-  N.view('bonus', { title: 'Бонусы', mount, unmount });
+  const wheelView = { title: 'Колесо', tab: 'lobby', mount, unmount };
+  N.view('wheel', wheelView);
+  N.view('bonus', wheelView);          // старые ссылки #/bonus ведут на колесо
+  N.promo = { html: promoHtml, bind: bindPromo };
 })();

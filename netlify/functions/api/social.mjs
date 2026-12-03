@@ -23,6 +23,7 @@ import {
   loadMods, modKeys, MOD_PROMOTE_EVERY, ROOT_MODS, avatarUrl, mutateJSON, putBoard, loadBoard, dropBoardCache,
   byBalanceSort, byLevelSort, killSessions, logMod,
 } from './lib.mjs';
+import { invStore, outfitOf, kotekName } from './inv.mjs';
 
 const DAY = 24 * 3600e3;
 export const COMMENT_COOLDOWN = 30 * DAY;   // один комментарий в 30 дней
@@ -249,7 +250,8 @@ async function player(req) {
   const name = String(new URL(req.url).searchParams.get('name') || '').trim();
   if (!name || name.length > 40) return fail('no_player', 404);
   const key = userKey(name);
-  const [u, data, a, modDoc] = await Promise.all([users().get(key, { type: 'json' }), loadBoard(), authLite(req).catch(() => null), loadMods()]);
+  const [u, data, a, modDoc, invDoc] = await Promise.all([users().get(key, { type: 'json' }), loadBoard(), authLite(req).catch(() => null), loadMods(),
+    invStore().get(key, { type: 'json' }).catch(() => null)]);
   if (!u) return fail('no_player', 404);
   const mods = modKeys(modDoc);
   // что может сделать смотрящий, если он модератор
@@ -287,7 +289,8 @@ async function player(req) {
     stats: { bets: num(st.bets), wagered: num(st.wagered), won: num(st.won), bestWin: num(st.bestWin), bestMult: finite(st.bestMult), byGame },
     tapper: { taps: num(T.taps), earned, cards },
     ach: achOf(save.ach),
-    kotek: save.kotek && typeof save.kotek === 'object' ? { lvl: Math.max(1, Math.min(100, num(save.kotek.lvl, 100))) } : null,
+    kotek: save.kotek && typeof save.kotek === 'object'
+      ? { lvl: Math.max(1, Math.min(100, num(save.kotek.lvl, 100))), name: kotekName(save.kotek.name), ...outfitOf(invDoc) } : null,
     mod: mods.has(key),
     me: !!(a && a.key === key),
     viewer,
@@ -315,6 +318,7 @@ async function deleteUser(req) {
   const av = await avatars().getWithMetadata(key, { type: 'arrayBuffer' }).catch(() => null);
   if (av && av.data) { await avatars().set(TRASH_AVA(key), av.data, { metadata: av.metadata || {} }); hadAva = true; }
   const cm = await cmeta().get(key, { type: 'json' }).catch(() => null);
+  const inv = await invStore().get(key, { type: 'json' }).catch(() => null);
 
   // комментарии автора и его лайки на чужих комментариях
   let removed = [], liked = [];
@@ -326,9 +330,9 @@ async function deleteUser(req) {
   });
 
   // корзина: всё, что нужно для восстановления, лежит 14 дней
-  await deleted().setJSON(key, { name: u.name, at, by: a.user.name, user: u, comments: removed, liked, cm: cm || null, ava: hadAva });
+  await deleted().setJSON(key, { name: u.name, at, by: a.user.name, user: u, comments: removed, liked, cm: cm || null, ava: hadAva, inv: inv || null });
   await users().delete(key);
-  await Promise.all([board().delete(key), avatars().delete(key), cmeta().delete(key)]);
+  await Promise.all([board().delete(key), avatars().delete(key), cmeta().delete(key), invStore().delete(key)]);
   await dropBoardCache();
   const sessionsKilled = await killSessions(key);
   await logMod(a.user.name, 'user_delete', u.name);
@@ -351,6 +355,7 @@ async function restoreUser(req) {
     if (av && av.data) { await avatars().set(key, av.data, { metadata: av.metadata || {} }); await avatars().delete(TRASH_AVA(key)); }
   }
   if (d.cm) await cmeta().setJSON(key, d.cm);
+  if (d.inv) await invStore().setJSON(key, d.inv);
   if ((d.comments && d.comments.length) || (d.liked && d.liked.length)) {
     const back = new Set(d.liked || []);
     await mutateJSON(comments(), 'all', (doc) => {

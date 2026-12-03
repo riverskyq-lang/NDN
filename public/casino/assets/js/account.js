@@ -468,6 +468,18 @@
   const GAME_NAME = { slots: 'Слоты', crash: 'Краш', mines: 'Минёр', plinko: 'Плинко', dice: 'Дайс', bj: 'Блэкджек', durak: 'Дурак' };
   const since = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 
+  /** Котэк игрока: миниатюра в его текущем окрасе и одежде (с сервера), имя, уровень и что надето. */
+  function kotekHtml(k) {
+    const inv = N.inv, row = (slot, label) => {
+      const x = k[slot], it = x && inv && inv.item(x.it);
+      return `<small>${label}: ${it ? `<em style="color:${inv.qual(x.q).color}">${esc(it.name)}${x.lvl ? ' +' + x.lvl : ''}</em>` : 'нет'}</small>`;
+    };
+    const eq = { skin: k.skin ? k.skin.it : '', body: k.body ? k.body.it : '' };
+    return `<div class="pl-kotek">
+      <span class="pl-kotek__cat" aria-hidden="true">${N.kotek ? N.kotek.catHtml(eq) : ''}</span>
+      <span class="pl-kotek__t"><b>${esc(k.name || 'Хината')} · ур. ${k.lvl}</b>${row('skin', 'Окрас')}${row('body', 'Одежда')}</span>
+    </div>`;
+  }
   function playerHtml(p) {
     const st = p.stats, net = st.won - st.wagered;
     const items = [
@@ -501,9 +513,9 @@
         <div><b>#${p.rankLevel}</b><span>по уровню</span></div>
         <div><b>${p.total}</b><span>игроков</span></div>
       </div>
+      ${p.kotek ? kotekHtml(p.kotek) : ''}
       <h3 class="section-title">Статистика</h3>
       <div class="stats-grid">${items.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-      ${p.kotek ? `<div class="pl-kotek"><span class="pl-kotek__art" aria-hidden="true"></span><span>Котэк Хината · <b>ур. ${p.kotek.lvl}</b></span></div>` : ''}
       ${N.ach ? N.ach.playerHtml(p.ach) : ''}
       ${games.length ? `<h3 class="section-title">Любимые игры</h3>
         <div class="list glass pl-games">${games.map(([g, x]) => {

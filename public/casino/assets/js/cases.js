@@ -1,0 +1,437 @@
+/* Вкладка «Кейсы»: НДН коины за сегодня, кейсы, обмен монет, эксклюзивы за звёзды — и открытие кейса.
+   Открытие: коробка трясётся и раскрывается, лента с вещами крутится и замедляется, выпавшая вещь
+   показывается крупно в цвете своего качества. Выпавшую вещь выбирает сервер (inv.mjs), лента — только показ.
+   Шансы, цены, цвета коробок — в каталоге (netlify/functions/api/catalog.mjs). */
+(() => {
+  'use strict';
+  const N = NDN, S = N.S;
+  const { $, $$, esc, ic, fmt, short } = N;
+  const I = () => N.inv;
+  const cat = () => I().cat;
+  const inv = () => I().state;
+  const pct = (p) => (p * 100 >= 10 ? Math.round(p * 100) : Math.round(p * 1000) / 10).toString().replace('.', ',') + '%';
+
+  /* ---------- картинка кейса: коробка в цветах кейса (look в каталоге) ---------- */
+  let artN = 0;
+  function caseArt(c, big) {
+    const L = c.look || { c1: '#b07bff', c2: '#4a22c9', accent: '#ffd27a' };
+    const k = 'ca' + ++artN;
+    return `<svg class="case-art${big ? ' big' : ''}" viewBox="0 0 160 140" aria-hidden="true">
+      <defs>
+        <linearGradient id="${k}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${L.c1}"/><stop offset="1" stop-color="${L.c2}"/></linearGradient>
+        <linearGradient id="${k}l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="${L.c1}"/><stop offset="1" stop-color="${L.c2}"/></linearGradient>
+        <radialGradient id="${k}g" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${L.c1}" stop-opacity=".55"/><stop offset="1" stop-color="${L.c1}" stop-opacity="0"/></radialGradient>
+      </defs>
+      <ellipse cx="80" cy="78" rx="74" ry="60" fill="url(#${k}g)"/>
+      <ellipse cx="80" cy="128" rx="54" ry="7" fill="#000" opacity=".45"/>
+      <g class="case-body">
+        <rect x="26" y="58" width="108" height="66" rx="10" fill="url(#${k}b)"/>
+        <rect x="26" y="58" width="108" height="14" rx="7" fill="#fff" opacity=".14"/>
+        <rect x="72" y="58" width="16" height="66" fill="${L.accent}"/>
+        <rect x="72" y="58" width="5" height="66" fill="#fff" opacity=".35"/>
+        <circle cx="80" cy="96" r="12" fill="${L.c2}" stroke="${L.accent}" stroke-width="3"/>
+        <path d="M80 88.5l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="${L.accent}"/>
+      </g>
+      <g class="case-lid">
+        <rect x="18" y="38" width="124" height="24" rx="8" fill="url(#${k}l)"/>
+        <rect x="70" y="38" width="20" height="24" fill="${L.accent}"/>
+        <path d="M80 38c-10-14-27-12-24-2 2 6 14 6 24 2zM80 38c10-14 27-12 24-2-2 6-14 6-24 2z" fill="${L.accent}"/>
+        <circle cx="80" cy="37" r="5" fill="${L.accent}" stroke="#fff" stroke-opacity=".5"/>
+      </g>
+      <path class="case-spark" d="M136 26l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM22 44l1.5 3.5 3.5 1.5-3.5 1.5L22 54l-1.5-3.5L17 49l3.5-1.5z" fill="#fff" opacity=".8"/>
+    </svg>`;
+  }
+
+  /* ---------- полоса шансов ---------- */
+  function oddsHtml(c) {
+    return `<div class="cs-odds">${c.odds.map((p, q) => `<i style="--q:${I().qual(q).color};flex-grow:${Math.max(p * 100, 2.5)}"></i>`).join('')}</div>
+      <div class="cs-odds-l">${c.odds.map((p, q) => `<span style="--q:${I().qual(q).color}">${pct(p)}</span>`).join('')}</div>`;
+  }
+  const pityText = (id, c) => {
+    const st = inv();
+    if (!c.pity || !st) return '';
+    return Object.entries(c.pity).map(([q, n]) => `${esc(I().qual(+q).name)} — через ${n - ((st.pity[id] || {})[q] || 0)}`).join(' · ');
+  };
+
+  /* ---------- «Что внутри» ---------- */
+  function contents(id) {
+    const c = cat().cases[id];
+    const pool = cat().items.filter((x) => x.pool.includes(c.pool));
+    N.haptic('light');
+    N.sheet({
+      html: `<div class="cs-what">${caseArt(c)}</div><h2 class="center">${esc(c.name)}</h2>
+        <p class="center">${esc(c.desc)}</p>
+        <div class="cs-qlist">${c.odds.map((p, q) => `<div style="--q:${I().qual(q).color}"><i></i><b>${esc(I().qual(q).name)}</b><span>${pct(p)}</span></div>`).join('')}</div>
+        ${c.pity ? `<p class="center iv-sub">Гарант: ${Object.entries(c.pity).map(([q, n]) => `${esc(I().qual(+q).name)} или лучше — не реже раза в ${n}`).join(', ')}.</p>` : ''}
+        ${c.guarantee ? `<p class="center iv-sub">${esc(I().qual(c.guarantee.q).name)} или лучше — хотя бы раз за ${c.guarantee.within} открытий.</p>` : ''}
+        <h3 class="cs-h3">Может выпасть · ${pool.length}</h3>
+        <div class="iv-grid cs-pool">${pool.map((x) => I().itemCard({ u: x.id, it: x.id, q: 0, lvl: 0 }, { plain: true, attr: 'tabindex="-1" style="--q:#5b5b66"' })).join('')}</div>
+        <p class="iv-sub center">Качество, состояние и подстаты у каждой вещи выпадают заново.</p>`,
+      actions: [{ label: 'Понятно' }],
+    });
+  }
+
+  /* ---------- открытие ---------- */
+  let busy = false;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  function canOpen(id) {
+    const c = cat().cases[id], st = inv();
+    if (!st) return false;
+    if (c.limit && (st.opened[id] || 0) >= c.limit) { N.toast('Этот кейс больше не открыть'); return false; }
+    if (st.items.length >= cat().invMax) { N.toast('Инвентарь полон — разбери лишнее в «Котэке»', 'lose'); return false; }
+    const free = (st.free && st.free[id]) || 0;
+    if (!free && st.coins < c.price) {
+      N.haptic('error');
+      N.toast(`Не хватает ${c.price - st.coins} НДН коинов`, 'lose');
+      return false;
+    }
+    return true;
+  }
+  /** Лента: случайные вещи пула со случайным качеством; выигрыш — на позиции WIN. */
+  function stripCards(c, win, n, WIN) {
+    const pool = cat().items.filter((x) => x.pool.includes(c.pool));
+    const pickQ = () => { let r = Math.random(); for (let i = 0; i < c.odds.length; i++) { r -= c.odds[i]; if (r < 0) return i; } return 0; };
+    return Array.from({ length: n }, (_, i) => {
+      const x = i === WIN ? win : { it: pool[Math.floor(Math.random() * pool.length)].id, q: pickQ() };
+      const it = I().item(x.it) || { name: '' }, q = I().qual(x.q);
+      const th = N.kotek.artUrl(x.it, true);
+      return `<div class="co-card" style="--q:${q.color}"><span class="co-card__img">${th ? `<img src="${th}" alt="" decoding="async">` : ''}</span>
+        <span class="co-card__n">${esc(it.name)}</span><i class="co-card__bar"></i></div>`;
+    }).join('');
+  }
+
+  async function openCase(id) {
+    if (busy || !cat() || !inv() || !canOpen(id)) return;
+    busy = true;
+    const c = cat().cases[id];
+    const L = c.look || {};
+    const ov = document.createElement('div');
+    ov.className = 'co s-box';
+    ov.style.cssText = `--c1:${L.c1 || '#b07bff'};--c2:${L.c2 || '#4a22c9'};--ac:${L.accent || '#ffd27a'}`;
+    const sparks = Array.from({ length: 14 }, () => `<i style="--x:${(Math.random() * 100).toFixed(1)}%;--d:${(2.6 + Math.random() * 2.8).toFixed(2)}s;--w:${(-Math.random() * 5).toFixed(2)}s;--s:${(0.6 + Math.random() * 0.9).toFixed(2)}"></i>`).join('');
+    ov.innerHTML = `<div class="co-bg"></div><div class="co-sparks">${sparks}</div><div class="co-flash"></div>
+      <div class="co-top"><b>${esc(c.name)}</b><span class="co-status">Открываем…</span></div>
+      <div class="co-stage">
+        <div class="co-box">${caseArt(c, true)}</div>
+        <div class="co-roul"><div class="co-track"><div class="co-strip"></div></div><i class="co-mark"></i></div>
+        <div class="co-res"></div>
+      </div>
+      <button class="co-skip" type="button">Пропустить</button>`;
+    document.body.appendChild(ov);
+    ov.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    requestAnimationFrame(() => ov.classList.add('in'));
+    N.haptic('medium');
+
+    let skip = false, done = false, raf = 0;
+    const status = $('.co-status', ov);
+    const finish = () => { if (done) return; done = true; cancelAnimationFrame(raf); };
+    $('.co-skip', ov).addEventListener('click', () => { skip = true; N.haptic('light'); });
+    const close = () => {
+      finish();
+      ov.classList.remove('in');
+      ov.classList.add('out');
+      setTimeout(() => ov.remove(), 320);
+      busy = false;
+      document.removeEventListener('keydown', onKey);
+    };
+    const onKey = (e) => { if (e.key === 'Escape' && ov.classList.contains('s-res')) close(); };
+    document.addEventListener('keydown', onKey);
+
+    // сервер выбирает вещь, пока коробка трясётся
+    const shake = (async () => {
+      await wait(450);
+      ov.classList.add('shake');
+      for (let i = 0; i < 5 && !skip; i++) { N.audio.thunk(); N.haptic('light'); await wait(190 - i * 18); }
+    })();
+    const [r] = await Promise.all([I().call('inv/open', { case: id }, { quiet: true }).then((x) => x || { error: true }), shake]);
+    if (!r || r.error || !r.item) {
+      close();
+      N.toast('Не получилось открыть кейс. Проверь интернет и попробуй ещё', 'lose');
+      return;
+    }
+    const win = r.item;
+
+    // коробка раскрывается
+    ov.classList.remove('shake');
+    ov.classList.add('burst');
+    N.audio.cash();
+    N.audio.whoosh();
+    N.haptic('heavy');
+    await wait(skip ? 0 : 420);
+
+    // лента
+    const track = $('.co-track', ov), strip = $('.co-strip', ov);
+    const CW = Math.round(Math.min(156, Math.max(118, innerWidth / 3.2)));
+    const COUNT = 52, WIN = 44;
+    strip.style.setProperty('--cw', CW + 'px');
+    strip.innerHTML = stripCards(c, win, COUNT, WIN);
+    ov.classList.remove('s-box', 'burst');
+    ov.classList.add('s-spin');
+    status.textContent = 'Крутится…';
+    const view = track.clientWidth;
+    const jitter = (Math.random() - 0.5) * CW * 0.6;
+    const target = WIN * CW + CW / 2 - view / 2 + jitter;
+    const over = (jitter >= 0 ? -1 : 1) * CW * 0.1;           // чуть проезжает и возвращается — как настоящая рулетка
+    const cards = $$('.co-card', strip);
+    let hot = -1, lastTick = 0, lastHap = 0;
+    const at = (x) => {
+      strip.style.transform = `translate3d(${(-x).toFixed(1)}px,0,0)`;
+      const idx = Math.floor((x + view / 2) / CW);
+      if (idx !== hot) {
+        if (cards[hot]) cards[hot].classList.remove('hot');
+        if (cards[idx]) cards[idx].classList.add('hot');
+        hot = idx;
+        const t = performance.now();
+        if (t - lastTick > 28) { N.audio.tick(); lastTick = t; }
+        // вибрация — только когда лента уже медленная, иначе телефон жужжит без остановки
+        if (x > target * 0.8 && t - lastHap > 70) { N.haptic('light'); lastHap = t; }
+      }
+    };
+    const DUR = 5600, BACK = 380;
+    await new Promise((res) => {
+      const t0 = performance.now();
+      const step = (now) => {
+        if (skip) { at(target); res(); return; }
+        const t = (now - t0) / DUR;
+        if (t < 1) { at((target + over) * (1 - Math.pow(1 - t, 4))); raf = requestAnimationFrame(step); return; }
+        const b = Math.min(1, (now - t0 - DUR) / BACK);
+        const e = b < 0.5 ? 2 * b * b : 1 - Math.pow(-2 * b + 2, 2) / 2;
+        at(target + over * (1 - e));
+        if (b < 1) raf = requestAnimationFrame(step); else res();
+      };
+      raf = requestAnimationFrame(step);
+    });
+    if (cards[WIN]) cards[WIN].classList.add('win');
+    N.haptic('medium');
+    await wait(skip ? 0 : 650);
+    reveal(ov, win, id, close);
+  }
+
+  function reveal(ov, x, caseId, close) {
+    const it = I().item(x.it), q = I().qual(x.q), c = cat().cases[caseId];
+    const sl = cat().slots[it.slot];
+    ov.style.setProperty('--q', q.color);
+    ov.classList.remove('s-box', 's-spin');
+    ov.classList.add('s-res', 'q' + x.q);
+    $('.co-skip', ov).hidden = true;
+    $('.co-status', ov).textContent = 'Выпало';
+    const rows = [[cat().stats[sl.main].name, x.m, true], ...(x.subs || []).map(([st, v]) => [cat().stats[st].name, v])];
+    const st = inv();
+    const free = (st && st.free && st.free[caseId]) || 0;
+    const left = !c.limit || (st && (st.opened[caseId] || 0) < c.limit);
+    $('.co-res', ov).innerHTML = `
+      <div class="co-hero"><i class="co-rays"></i><div class="co-item">${N.kotek.catHtml({ ...I().wornIds(), [it.slot]: x.it })}</div></div>
+      <div class="co-q">${esc(q.name)}</div>
+      <h2 class="co-name">${esc(it.name)}</h2>
+      <p class="co-wear">${esc(I().wear(x.w).name)} · ${esc(sl.name.toLowerCase())}</p>
+      <div class="co-stats">${rows.map(([n, v, main], i) => `<div class="${main ? 'main' : ''}" style="--i:${i}"><span>${esc(n)}</span><b>+${I().num1(v)}%</b></div>`).join('')}</div>
+      <div class="co-acts">
+        <button class="btn btn-primary" data-co="wear">Надеть</button>
+        ${left ? `<button class="btn btn-glass" data-co="again">Ещё раз · ${free ? 'бесплатно' : `${I().ndn()}${c.price}`}</button>` : ''}
+      </div>
+      <button class="co-close" data-co="close" type="button">Забрать в инвентарь</button>`;
+    N.audio.reveal(x.q);
+    if (x.q >= 4) { N.haptic('success'); N.fx.burst(innerWidth / 2, innerHeight * 0.32, 180); setTimeout(() => N.fx.burst(innerWidth * 0.25, innerHeight * 0.5, 90), 350); setTimeout(() => N.fx.burst(innerWidth * 0.75, innerHeight * 0.5, 90), 600); }
+    else if (x.q === 3) { N.haptic('success'); N.fx.burst(innerWidth / 2, innerHeight * 0.32, 110); }
+    else if (x.q === 2) { N.haptic('success'); N.fx.burst(innerWidth / 2, innerHeight * 0.32, 50); }
+    else N.haptic('light');
+    $('.co-res', ov).addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-co]');
+      if (!b) return;
+      const a = b.dataset.co;
+      if (a === 'wear') { close(); await I().equip(it.slot, x.u); N.toast(`Надето: <b style="color:${q.color}">${esc(it.name)}</b>`, 'win'); }
+      else if (a === 'again') { close(); setTimeout(() => openCase(caseId), 340); }
+      else close();
+    });
+  }
+
+  /* ---------- вкладка ---------- */
+  let root = null, off = null, offBal = null;
+  function mount(el) {
+    root = el;
+    el.innerHTML = `
+      <div class="ghead"><h1>Кейсы</h1><button class="icon-btn glass" data-rules aria-label="Как это работает">${ic('info')}</button></div>
+      <div id="csTop"></div>
+      <h2 class="section-title">Кейсы</h2>
+      <div class="cs-list" id="csList"></div>
+      <h2 class="section-title">Обмен монет</h2>
+      <div id="csEx"></div>
+      <div id="csStar"></div>
+      <div id="csInv"></div>
+      <p class="footnote">Вещи, НДН коины и осколки хранятся на сервере. НДН коины нельзя купить или вывести.</p>`;
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('[data-login]')) { N.account.openAuth(); return; }
+      const o = e.target.closest('[data-open]');
+      if (o) { if (!I().user()) N.account.openAuth(); else openCase(o.dataset.open); return; }
+      const w = e.target.closest('[data-what]');
+      if (w) { contents(w.dataset.what); return; }
+      if (e.target.closest('[data-ex]')) { I().exchange(); return; }
+      const mb = e.target.closest('[data-mod-buy]');
+      if (mb) { modBuy(mb.dataset.modBuy); return; }
+      const sb = e.target.closest('[data-star-buy]');
+      if (sb) { if (N.stars) N.stars.buy('item_' + sb.dataset.starBuy); return; }
+      const sp = e.target.closest('[data-star]');
+      if (sp) starPreview(sp.dataset.star);
+    });
+    $('[data-rules]', el).addEventListener('click', () => { N.haptic('light'); N.sheet({ html: rulesHtml(), actions: [{ label: 'Понятно', cls: 'btn-primary' }] }); });
+    off = I().onChange(render);
+    offBal = N.onBalance(() => { if (root) renderEx(); });
+    render();
+    if (I().user() && !inv()) I().refresh();
+  }
+  function unmount() { if (off) off(); if (offBal) offBal(); off = offBal = null; root = null; }
+
+  function render() {
+    if (!root) return;
+    if (!cat()) { $('#csTop', root).innerHTML = '<p class="iv-none">Загружаю…</p>'; return; }
+    renderTop(); renderList(); renderEx(); renderStar(); renderInv();
+  }
+  function renderTop() {
+    const box = $('#csTop', root);
+    if (!I().user()) {
+      box.innerHTML = `<section class="cs-bal glass"><div class="cs-bal__row"><span class="cs-bal__ico">${I().ndn()}</span>
+        <div class="cs-bal__t"><b>НДН коины</b><span>Кейсы, вещи и НДН коины хранятся на сервере — войди, чтобы их собирать</span></div></div>
+        <button class="btn btn-primary block" data-login>Войти или создать аккаунт</button></section>`;
+      return;
+    }
+    const st = inv();
+    if (!st) { box.innerHTML = '<p class="iv-none">Загружаю…</p>'; return; }
+    const e = cat().earn, d = st.day, t = I().today();
+    const chip = (ok, label) => `<span class="cs-chip${ok ? ' ok' : ''}">${ok ? ic('check') : ''}${label}</span>`;
+    box.innerHTML = `<section class="cs-bal glass">
+      <div class="cs-bal__row"><span class="cs-bal__ico">${I().ndn()}</span>
+        <div class="cs-bal__t"><b class="cs-bal__n">${fmt(st.coins)}</b><span>НДН коинов</span></div>
+        <span class="cs-bal__sh">${I().shard()}<b>${fmt(st.shards || 0)}</b><small>осколков</small></span></div>
+      <div class="cs-today"><div class="cs-today__h"><span>Сегодня</span><b>+${t.got} из ${t.max}</b></div>
+        <div class="bar"><i style="width:${t.max ? Math.min(100, (t.got / t.max) * 100) : 0}%"></i></div>
+        <div class="cs-chips">
+          ${chip(st.login.today, `Вход${st.login.streak > 1 ? ` · ${st.login.streak} дн. подряд` : ''}`)}
+          ${chip(d.feed >= e.feed.perDay, `Корм ${d.feed}/${e.feed.perDay}`)}
+          ${chip(d.toy >= e.toy.perDay, `Игрушка ${d.toy}/${e.toy.perDay}`)}
+          ${chip(d.tapGot >= e.tap.perDay, `Тапалка ${d.tapGot}/${e.tap.perDay}`)}
+          ${chip(d.ex >= e.exchange.perDay, `Обмен ${d.ex}/${e.exchange.perDay}`)}
+        </div></div>
+    </section>`;
+  }
+  function renderList() {
+    const st = inv();
+    $('#csList', root).innerHTML = Object.entries(cat().cases).filter(([id, c]) => !c.limit || !st || (st.opened[id] || 0) < c.limit).map(([id, c]) => {
+      const L = c.look || {};
+      const free = (st && st.free && st.free[id]) || 0;
+      const left = c.limit && st ? c.limit - (st.opened[id] || 0) : 0;
+      const p = pityText(id, c);
+      const afford = !st || free || st.coins >= c.price;
+      return `<article class="cs-card glass" style="--c1:${L.c1};--c2:${L.c2};--ac:${L.accent}">
+        <button class="cs-card__art" data-what="${id}" aria-label="Что внутри: ${esc(c.name)}">${caseArt(c)}</button>
+        <div class="cs-card__head">
+          <div class="cs-card__h"><b>${esc(c.name)}</b>${left ? `<span class="cs-tag">осталось ${left}</span>` : ''}</div>
+          <p>${esc(c.desc)}</p>
+        </div>
+        <div class="cs-card__more">
+          ${oddsHtml(c)}
+          ${p ? `<p class="cs-pity">Гарант: ${p}</p>` : ''}
+          <div class="cs-card__btns">
+            <button class="btn cs-open${afford ? '' : ' cant'}" data-open="${id}">${free ? `Открыть бесплатно · ещё ${free}` : `Открыть за ${I().ndn()}${c.price}`}</button>
+            <button class="btn btn-glass cs-what-btn" data-what="${id}">Что внутри</button>
+          </div>
+        </div>
+      </article>`;
+    }).join('');
+  }
+  function renderEx() {
+    const box = $('#csEx', root);
+    if (!box || !cat()) return;
+    const e = cat().earn.exchange, st = inv();
+    if (!st) { box.innerHTML = `<div class="upg glass"><div class="em" style="--c:#ffb340">${ic('swap')}</div><div class="t"><b>Монеты казино → НДН коины</b><span>${e.perDay} раз в день, каждый следующий обмен вдвое дороже</span></div></div>`; return; }
+    const left = e.perDay - st.day.ex, p = I().exPrice();
+    box.innerHTML = `<div class="upg glass cs-ex">
+      <div class="em" style="--c:#ffb340">${ic('swap')}</div>
+      <div class="t"><b>${left > 0 ? `${short(p)} монет → ${e.each} НДН коина` : 'На сегодня обмен закончился'}</b>
+        <span class="cs-dots">${Array.from({ length: e.perDay }, (_, i) => `<i class="${i < st.day.ex ? 'on' : ''}"></i>`).join('')}<em>${left > 0 ? `осталось ${left} из ${e.perDay}` : 'завтра снова'}</em></span></div>
+      <button class="buy" data-ex ${left > 0 ? '' : 'disabled'}>${left > 0 ? `${N.coin()}${short(p)}` : '—'}</button>
+    </div>`;
+    const b = $('[data-ex]', box);
+    if (b && left > 0) b.classList.toggle('cant', S.balance < p);
+  }
+  /* эксклюзивы за звёзды Telegram: выдаются Легендарными, лучшего состояния */
+  const starItems = () => cat().items.filter((x) => x.star);
+  const hasStar = (id) => !!(inv() && inv().items.some((x) => x.it === id && /^(star|mod):/.test(x.src || '')));
+  /* модераторы могут купить эксклюзив за НДН коины: цена в звёздах × modStarRate (сервер проверяет права) */
+  const isMod = () => !!(N.account && N.account.isMod && inv());
+  const modPrice = (x) => (x.stars || 0) * (cat().modStarRate || 2);
+  async function modBuy(id) {
+    const x = I().item(id), st = inv();
+    if (!x || !st) return;
+    const price = modPrice(x);
+    if (st.coins < price) { N.haptic('error'); N.toast(`Не хватает ${price - st.coins} НДН коинов`, 'lose'); return; }
+    const ok = await N.confirm(`Купить «${esc(x.name)}»?`, `За ${price} НДН коинов — так могут только модераторы (вдвое дороже цены в звёздах). Вещь придёт Легендарной, покупка запишется в журнал модерации.`, 'Купить', 'btn-primary');
+    if (!ok) return;
+    const r = await I().call('inv/mod-buy', { id });
+    if (!r) return;
+    N.haptic('success'); N.audio.reveal(4);
+    N.fx.burst(innerWidth / 2, innerHeight * 0.4, 120);
+    N.toast(`Куплено: <b style="color:${I().qual(4).color}">${esc(x.name)}</b>`, 'win');
+  }
+  function renderStar() {
+    const box = $('#csStar', root);
+    if (!N.stars || !starItems().length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<h2 class="section-title">Эксклюзивы за звёзды</h2><div class="upg-list">${starItems().map((x) => {
+      const th = N.kotek.artUrl(x.id, true), own = hasStar(x.id);
+      return `<div class="upg glass kt-item is-star" data-star="${x.id}" role="button" tabindex="0">
+        ${th ? `<div class="em kt-thumb"><img src="${th}" alt="" loading="lazy"></div>` : `<div class="em" style="--c:#ffd27a">${ic('star')}</div>`}
+        <div class="t"><b>${esc(x.name)}</b><span>Легендарный · ${esc(cat().slots[x.slot].name.toLowerCase())}</span><span class="lv">Только за звёзды</span></div>
+        ${own ? '<button class="buy" disabled>Есть</button>' : `<div class="kt-buys">
+          <button class="buy star lg-btn" data-star-buy="${x.id}" aria-label="Купить за звёзды">${ic('starf')}${N.stars.itemPrice(x.id) || x.stars || ''}</button>
+          ${isMod() ? `<button class="buy ndn-buy${inv().coins < modPrice(x) ? ' cant' : ''}" data-mod-buy="${x.id}" aria-label="Купить за НДН коины (модераторам)">${I().ndn()}${modPrice(x)}</button>` : ''}</div>`}
+      </div>`;
+    }).join('')}</div>`;
+  }
+  function starPreview(id) {
+    const x = I().item(id);
+    if (!x) return;
+    const own = hasStar(id), q = I().qual(4), sl = cat().slots[x.slot];
+    N.haptic('light');
+    N.sheet({
+      html: `<div class="kt-prev iv-reveal" style="--q:${q.color}">${N.kotek.catHtml({ ...I().wornIds(), [x.slot]: id })}<i class="iv-glint"></i></div>
+        <div class="iv-q" style="--q:${q.color}">${esc(q.name)}</div>
+        <h2 class="iv-title" style="color:${q.color}">${esc(x.name)}</h2>
+        <p class="iv-sub">${esc(cat().wear[0].name)} · ${esc(sl.name.toLowerCase())} · не продаётся</p>
+        <p class="iv-sub center">${esc(cat().stats[sl.main].name)}: +${I().num1(sl.base[4] * (1 + cat().wear[0].k))}% и ${q.subs} случайных подстата. Прокачивается до +${q.maxLvl}.</p>
+        ${own ? '' : `<div class="kt-prev__act"><button class="btn lg-btn block" data-a="buy">${ic('starf')} Купить за ${N.stars.itemPrice(id) || x.stars || ''}</button>
+          ${isMod() ? `<button class="btn btn-glass block cs-modbuy" data-a="mod">${I().ndn()} ${modPrice(x)} НДН коинов <small>· для модераторов</small></button>` : ''}</div>`}`,
+      actions: [{ label: 'Закрыть' }],
+      onOpen(wrap, close) {
+        wrap.addEventListener('click', (e) => {
+          if (e.target.closest('[data-a=buy]')) { close(null); N.stars.buy('item_' + id); }
+          else if (e.target.closest('[data-a=mod]')) { close(null); modBuy(id); }
+        });
+      },
+    });
+  }
+  function renderInv() {
+    const st = inv(), box = $('#csInv', root);
+    if (!st) { box.innerHTML = ''; return; }
+    const best = [...st.items].sort((a, b) => b.q - a.q || b.lvl - a.lvl).slice(0, 4);
+    box.innerHTML = `<h2 class="section-title">Инвентарь</h2>
+      <a class="upg glass iv-golink" href="#/kotek"><div class="cs-mini">${best.map((x) => {
+        const th = N.kotek.artUrl(x.it, true);
+        return `<span style="--q:${I().qual(x.q).color}">${th ? `<img src="${th}" alt="" loading="lazy">` : ''}</span>`;
+      }).join('') || `<span>${ic('cat')}</span>`}</div>
+      <div class="t"><b>${st.items.length} ${st.items.length % 10 === 1 && st.items.length % 100 !== 11 ? 'вещь' : [2, 3, 4].includes(st.items.length % 10) && ![12, 13, 14].includes(st.items.length % 100) ? 'вещи' : 'вещей'}</b><span>Надеть, прокачать и разобрать — во вкладке «Котэк»</span></div>${ic('chev')}</a>`;
+  }
+
+  function rulesHtml() {
+    const c = cat();
+    if (!c) return '<h2>Кейсы</h2><p>Загружаю…</p>';
+    const e = c.earn;
+    return `<h2>Как устроены кейсы</h2>
+      <p><b>НДН коины</b> — валюта кейсов, отдельная от монет казино. Даются за вход (${e.login.base} и +${e.login.step} за каждый день серии, до ${e.login.max}), корм (${e.feed.each} × ${e.feed.perDay} в день), игрушку (${e.toy.each}), тапалку (1 за ${e.tap.per} тапов, до ${e.tap.perDay}), каждый уровень котэка (${e.lvl}), достижение (${e.ach}) и обмен монет казино (${e.exchange.each} за обмен, до ${e.exchange.perDay} раз в день).</p>
+      <p><b>Качество</b> вещи: ${c.qualities.map((q) => `<b style="color:${q.color}">${esc(q.name)}</b>`).join(' → ')}. Чем лучше, тем сильнее основной стат, больше подстатов и выше предел прокачки (до +${c.qualities[4].maxLvl}).</p>
+      <p><b>Состояние</b> меняет основной стат: ${c.wear.map((w) => `${esc(w.name)} ${w.k > 0 ? '+' : w.k < 0 ? '−' : '±'}${Math.abs(Math.round(w.k * 100))}%`).join(', ')}.</p>
+      <p><b>Гарант.</b> В «Кейсе Хинаты» Эпическая вещь или лучше выпадает не реже раза в 30 кейсов, Легендарная — раз в 80. Счётчик виден на карточке кейса.</p>
+      <p><b>Прокачка</b> — в карточке вещи во вкладке «Котэк»: за осколки (их дают за разбор вещей) и монеты казино. Каждые ${c.upgrade.subEvery} уровня — новый подстат или усиление старого.</p>`;
+  }
+
+  N.view('cases', { title: 'Кейсы', mount, unmount });
+  N.cases = { open: openCase, art: caseArt };
+})();

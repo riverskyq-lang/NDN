@@ -59,7 +59,7 @@
   /* ---------- покупка ---------- */
   const ERR = {
     no_bot: 'Магазин звёзд ещё не подключён',
-    kotek_max: 'Хината уже на максимальном уровне',
+    kotek_max: 'Котэк уже на максимальном уровне',
     no_product: 'Такого товара больше нет',
     telegram: 'Telegram не ответил, попробуй ещё раз',
   };
@@ -107,16 +107,13 @@
         let m = /^boost_(\d+)_(\d+)$/.exec(it.p);
         if (m) { addBoost(+m[1], +m[2]); got.push(`мультитап ×${m[1]} на ${m[2]} мин`); continue; }
         if (it.p === 'kotek_lvl') { if (N.kotek.starLevel()) got.push(`уровень котэка ${N.kotek.lvl}`); continue; }
+        // вещи за звёзды сервер сам кладёт в инвентарь (Легендарными) и сразу надевает
         m = /^item_([a-z]+)$/.exec(it.p);
-        if (m && N.kotek.ITEM[m[1]]) {
-          const x = N.kotek.ITEM[m[1]];
-          N.kotek.grant(x.id);
-          S.kotek.eq[x.slot] = x.id;            // купленное за звёзды сразу надеваем
-          got.push(x.name);
-        }
+        if (m && N.inv && N.inv.item(m[1])) got.push(N.inv.item(m[1]).name);
       }
       N.save(true);
       N.account.syncNow();
+      if (N.inv && items.some((x) => /^item_/.test(x.p))) N.inv.refresh();
       N.audio.big(); N.haptic('success');
       N.fx.burst(innerWidth / 2, innerHeight * 0.4, 120);
       N.sheet({

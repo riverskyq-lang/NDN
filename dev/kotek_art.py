@@ -40,7 +40,8 @@ FILES.update({
     'одежда/гламурная шуба': 'leather',
     # готовые PNG с прозрачностью (папка одежда/png)
     'одежда/png/вязанная кофта': 'denim', 'одежда/png/костюм крупье': 'dealer', 'одежда/png/смокинг': 'tux',
-    'одежда/png/худи ндн': 'nenew', 'одежда/png/красный мерч': 'redmerch', 'одежда/png/мерч жанульки': 'zhmerch', 'одежда/png/старый мерч': 'oldmerch',
+    'одежда/png/худи ндн': 'nenew', 'одежда/png/красный мерч': 'redmerch',
+    'одежда/png/новые/Лавовая (окрас)': 'lava', 'одежда/png/новые/Мерч x КАКАЯ РАЗНИЦА': 'kakmerch', 'одежда/png/мерч жанульки': 'zhmerch', 'одежда/png/старый мерч': 'oldmerch',
 })
 # вещи со светлым контуром и тёмными деталями внутри (линии вязки): всё внутри контура остаётся непрозрачным
 SOLID = set()
@@ -114,8 +115,10 @@ def main(src):
         hit = [p for p in glob.glob(os.path.join(src, stem + '.*')) if p.lower().endswith(('.png', '.jpg', '.jpeg', '.webp'))]
         if not hit:
             continue
-        layer = cut(hit[0], overlay=not stem.startswith('окрасы'), solid=id_ in SOLID)
-        f, t = save(layer, id_), save(thumb(layer, whole=stem.startswith('окрасы')), id_ + '.t')
+        # окрас — из папки «окрасы» или с пометкой «(окрас)» в имени файла: вся кошка, миниатюра без центрирования
+        skin = stem.startswith('окрасы') or '(окрас)' in stem
+        layer = cut(hit[0], overlay=not skin, solid=id_ in SOLID)
+        f, t = save(layer, id_), save(thumb(layer, whole=skin), id_ + '.t')
         art[id_] = [f, t]
         used |= {f, t}
         print('ok', id_, '←', os.path.relpath(hit[0], src))

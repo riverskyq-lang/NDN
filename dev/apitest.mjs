@@ -319,13 +319,180 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   assert.deepEqual(sent.filter((x) => x.method === 'refundStarPayment').map((x) => x.body), [{ user_id: 777001, telegram_payment_charge_id: 'ch4' }]);
   assert.equal((await call('POST', 'shop/claim', null, A)).data.items.length, 0);
   assert.equal((await call('GET', 'tg/purchases', null, A)).data.total, 160);
-  // вещи за звёзды есть в котэке
-  const kt = fs.readFileSync(new URL('../public/casino/assets/js/kotek.js', import.meta.url), 'utf8');
+  // вещи за звёзды есть в каталоге, а купленная лежит в инвентаре Легендарной и надета
   const { STAR_ITEMS } = await import('../netlify/functions/api/tg.mjs');
-  for (const id of Object.keys(STAR_ITEMS)) assert.ok(new RegExp(`id: '${id}'[^}]*star: true`).test(kt), 'нет вещи ' + id);
+  const { ITEM: CI } = await import('../netlify/functions/api/catalog.mjs');
+  for (const id of Object.keys(STAR_ITEMS)) assert.ok(CI[id] && CI[id].star, 'нет вещи ' + id);
+  let ia = (await call('GET', 'inv', null, A)).data.inv;
+  const neon = ia.items.find((x) => x.it === 'neon');
+  assert.ok(neon && neon.q === 4 && neon.w === 0 && neon.subs.length === 3); assert.equal(ia.eq.skin, neon.u);
+  await pay('ch5', 'item_nenew', 100);
+  assert.equal((await call('POST', 'shop/claim', null, A)).data.items.length, 1);
+  ia = (await call('GET', 'inv', null, A)).data.inv;
+  assert.equal(ia.items.filter((x) => x.it === 'nenew').length, 1);
+  await call('POST', 'tg/refund', { id: 'ch5' }, A);   // возврат забирает вещь
+  ia = (await call('GET', 'inv', null, A)).data.inv;
+  assert.equal(ia.items.filter((x) => x.it === 'nenew').length, 0); assert.equal(ia.eq.body, null);
   globalThis.fetch = realFetch;
   delete process.env.TG_BOT_TOKEN;
   log('telegram: initData, link/login, invoices, webhook, claim once, refund');
+}
+
+// ---------- инвентарь Хинаты, кейсы, НДН коины ----------
+{
+  const { invStore } = await import('../netlify/functions/api/inv.mjs');
+  const C = await import('../netlify/functions/api/catalog.mjs');
+  const save = { balance: 1, kotek: { lvl: 7, own: { tabby: 1, scarf: 1, bow: 1 }, eq: { skin: 'tabby', body: '' } }, ach: { lore_books: 1, kt_feed: 1 } };
+  const r0 = await call('POST', 'register', { username: 'invtest', password: 'secret1', save });
+  const T = r0.data.token;
+  assert.equal((await call('GET', 'inv')).status, 401);
+  const cat = (await call('GET', 'inv/catalog')).data;
+  assert.equal(cat.v, C.VERSION); assert.ok(cat.items.length >= 20 && cat.cases.basic && cat.cases.starter);
+  let iv = (await call('GET', 'inv', null, T)).data.inv;
+  // старт: 50 коинов, 3 бесплатных стартовых кейса, старые вещи — Эпическими, надетый окрас сохранился
+  assert.equal(iv.coins, C.EARN.start); assert.equal(iv.free.starter, 3);
+  assert.deepEqual(iv.items.map((x) => x.it).sort(), ['scarf', 'tabby']);
+  assert.ok(iv.items.every((x) => x.q === 3 && x.w === 0 && x.subs.length === 2 && x.m === Math.round(C.SLOTS[C.ITEM[x.it].slot].base[3] * 1.1 * 10) / 10));
+  assert.equal(iv.eq.skin, iv.items.find((x) => x.it === 'tabby').u); assert.equal(iv.eq.body, null);
+  // вход — раз в день
+  let e = await call('POST', 'inv/earn', { kind: 'login' }, T); assert.equal(e.data.got, 5);
+  e = await call('POST', 'inv/earn', { kind: 'login' }, T); assert.equal(e.data.got, 0);
+  // корм — не больше 3 раз в день, тапалка — 1 за 500 тапов, не больше 6
+  for (let i = 0; i < 4; i++) e = await call('POST', 'inv/earn', { kind: 'feed' }, T);
+  assert.equal(e.data.got, 0); assert.equal(e.data.inv.day.feed, 3);
+  e = await call('POST', 'inv/earn', { kind: 'tap', n: 1200 }, T); assert.equal(e.data.got, 2);
+  e = await call('POST', 'inv/earn', { kind: 'tap', n: 99999 }, T); assert.equal(e.data.got, 4);
+  e = await call('POST', 'inv/earn', { kind: 'tap', n: 5000 }, T); assert.equal(e.data.got, 0);
+  assert.equal((await call('POST', 'inv/earn', { kind: 'cheat' }, T)).status, 400);
+  // обмен: цена растёт вдвое, 5 раз в день
+  const prices = [];
+  for (let i = 0; i < 5; i++) prices.push((await call('POST', 'inv/exchange', null, T)).data.price);
+  assert.deepEqual(prices, [500000, 1000000, 2000000, 4000000, 8000000]);
+  assert.equal((await call('POST', 'inv/exchange', null, T)).data.error, 'exchange_limit');
+  // уровни и достижения по облачному сохранению: 6 уровней × 5 + 2 достижения × 10, Пергаментная за «Летописца»
+  let sy = await call('POST', 'inv/sync', null, T);
+  assert.equal(sy.data.got, 6 * C.EARN.lvl + 2 * C.EARN.ach);
+  assert.equal(sy.data.items.length, 1); assert.equal(sy.data.items[0].it, 'parchment'); assert.equal(sy.data.items[0].q, 3);
+  assert.equal((await call('POST', 'inv/sync', null, T)).data.got, 0);   // второй раз — ничего
+  iv = sy.data.inv;
+  const coins0 = iv.coins;
+  assert.equal(coins0, 50 + 5 + 9 + 6 + 10 + 50);
+  // стартовые кейсы: 3 бесплатно, потом по 5, всего 10, Редкая или лучше за 10 гарантирована
+  for (let i = 0; i < 3; i++) assert.equal((await call('POST', 'inv/open', { case: 'starter' }, T)).status, 200);
+  iv = (await call('GET', 'inv', null, T)).data.inv; assert.equal(iv.coins, coins0); assert.equal(iv.free.starter, 0);
+  await invStore().setJSON(r0.data.token ? (await import('../netlify/functions/api/lib.mjs')).userKey('invtest') : '', { ...(await invStore().get((await import('../netlify/functions/api/lib.mjs')).userKey('invtest'), { type: 'json' })), coins: 5000 });
+  for (let i = 0; i < 7; i++) assert.equal((await call('POST', 'inv/open', { case: 'starter' }, T)).status, 200);
+  iv = (await call('GET', 'inv', null, T)).data.inv;
+  assert.equal(iv.coins, 5000 - 7 * 5);
+  const starters = iv.items.filter((x) => x.src === 'case');
+  assert.equal(starters.length, 10); assert.ok(starters.some((x) => x.q >= 2));
+  assert.equal((await call('POST', 'inv/open', { case: 'starter' }, T)).data.error, 'case_limit');
+  assert.equal((await call('POST', 'inv/open', { case: 'nope' }, T)).status, 404);
+  // обычный кейс: гарант Эпической не реже чем раз в 30, Легендарной — раз в 80
+  let sinceE = 0, sinceL = 0, maxE = 0, maxL = 0;
+  for (let i = 0; i < 200; i++) {
+    const o = await call('POST', 'inv/open', { case: 'basic' }, T);
+    assert.equal(o.status, 200);
+    const q = o.data.item.q;
+    sinceE = q >= 3 ? 0 : sinceE + 1; sinceL = q >= 4 ? 0 : sinceL + 1;
+    maxE = Math.max(maxE, sinceE); maxL = Math.max(maxL, sinceL);
+    assert.ok(o.data.item.subs.length === C.QUALITIES[q].subs);
+    assert.ok(o.data.item.subs.every(([st]) => st !== C.SLOTS[C.ITEM[o.data.item.it].slot].main));
+  }
+  assert.ok(maxE < 30 && maxL < 80, `гарант: ${maxE} ${maxL}`);
+  iv = (await call('GET', 'inv', null, T)).data.inv;
+  assert.equal(iv.coins, 5000 - 35 - 200 * 15);
+  // надеть: только в свой слот; снять
+  const body = iv.items.find((x) => C.ITEM[x.it].slot === 'body');
+  assert.equal((await call('POST', 'inv/equip', { slot: 'skin', u: body.u }, T)).data.error, 'no_item');
+  iv = (await call('POST', 'inv/equip', { slot: 'body', u: body.u }, T)).data.inv; assert.equal(iv.eq.body, body.u);
+  iv = (await call('POST', 'inv/equip', { slot: 'body', u: null }, T)).data.inv; assert.equal(iv.eq.body, null);
+  iv = (await call('POST', 'inv/lock', { u: body.u }, T)).data.inv; assert.equal(iv.items.find((x) => x.u === body.u).lock, true);
+  // разбор: надетое и под замком — нельзя, остальное даёт осколки; разом — только свободные и до нужного качества
+  iv = (await call('GET', 'inv', null, T)).data.inv;
+  assert.equal(iv.shards, 0);
+  const worn = iv.items.find((x) => x.u === iv.eq.skin);
+  assert.equal((await call('POST', 'inv/dismantle', { u: worn.u }, T)).data.error, 'equipped');
+  assert.equal((await call('POST', 'inv/dismantle', { u: body.u }, T)).data.error, 'locked');
+  const one = iv.items.find((x) => x.u !== worn.u && x.u !== body.u && !C.ITEM[x.it].bound);
+  let dm = await call('POST', 'inv/dismantle', { u: one.u }, T);
+  assert.equal(dm.data.shards, C.QUALITIES[one.q].shards); assert.equal(dm.data.n, 1);
+  const before = dm.data.inv.items.length, commons = dm.data.inv.items.filter((x) => x.q === 0 && x.u !== worn.u && !x.lock).length;
+  dm = await call('POST', 'inv/dismantle', { maxQ: 0 }, T);
+  assert.equal(dm.data.n, commons); assert.equal(dm.data.inv.items.length, before - commons);
+  assert.ok(dm.data.inv.items.every((x) => x.q > 0 || x.u === worn.u || x.lock));
+  assert.equal((await call('POST', 'inv/dismantle', { maxQ: 9 }, T)).data.error, 'bad_q');
+  // прокачка: осколки по формуле, каждые 4 уровня — подстат, предел по качеству
+  let sh = dm.data.inv.shards;
+  const up = dm.data.inv.items.find((x) => x.q === 4) || dm.data.inv.items.find((x) => x.q === 3);
+  const k = (await import('../netlify/functions/api/lib.mjs')).userKey('invtest');
+  await invStore().setJSON(k, { ...(await invStore().get(k, { type: 'json' })), shards: 10000 });
+  let total = 0, coinsSum = 0;
+  for (let L = 0; L < C.QUALITIES[up.q].maxLvl; L++) {
+    const r = await call('POST', 'inv/upgrade', { u: up.u }, T);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    total += C.upCost(L).shards; coinsSum += r.data.coins;
+    assert.equal(r.data.item.lvl, L + 1);
+    if ((L + 1) % 4 === 0) assert.ok(r.data.gain && r.data.gain.v > 0); else assert.equal(r.data.gain, null);
+  }
+  assert.equal(coinsSum, C.UPGRADE.coins * (C.QUALITIES[up.q].maxLvl * (C.QUALITIES[up.q].maxLvl + 1)) / 2);
+  iv = (await call('GET', 'inv', null, T)).data.inv;
+  assert.equal(iv.shards, 10000 - total);
+  const upd = iv.items.find((x) => x.u === up.u);
+  assert.equal(upd.subs.length, 4);                                   // подстаты добрались до четырёх
+  assert.equal(upd.subs.reduce((s, x) => s + x[2], 0), C.QUALITIES[up.q].subs + C.QUALITIES[up.q].maxLvl / 4);
+  assert.ok(upd.m > C.SLOTS[C.ITEM[up.it].slot].base[up.q]);
+  assert.equal((await call('POST', 'inv/upgrade', { u: up.u }, T)).data.error, 'max_lvl');
+  // перековка: та же характеристика, столько же выпадений, значение в разбросе
+  const sub0 = upd.subs[0];
+  iv = (await call('POST', 'inv/reroll', { u: up.u, i: 0 }, T)).data.inv;
+  const sub1 = iv.items.find((x) => x.u === up.u).subs[0];
+  assert.equal(sub1[0], sub0[0]); assert.equal(sub1[2], sub0[2]);
+  const [lo, hi] = C.STATS[sub0[0]].sub;
+  assert.ok(sub1[1] >= lo * sub0[2] - 0.1 && sub1[1] <= hi * sub0[2] + 0.1);
+  assert.equal(iv.shards, 10000 - total - C.UPGRADE.reroll);
+  assert.equal((await call('POST', 'inv/reroll', { u: up.u, i: 7 }, T)).data.error, 'no_sub');
+  // разбор прокачанной возвращает часть вложенного
+  await call('POST', 'inv/equip', { slot: C.ITEM[up.it].slot, u: null }, T);
+  dm = await call('POST', 'inv/dismantle', { u: up.u }, T);
+  assert.equal(dm.data.shards, C.QUALITIES[up.q].shards + Math.floor(total * C.UPGRADE.refund));
+  // эксклюзивы за НДН коины — только модераторам, ×2 от цены в звёздах, один раз на вещь, в журнал
+  assert.equal((await call('POST', 'inv/mod-buy', { id: 'stargaze' }, T)).status, 403);
+  const ka = (await import('../netlify/functions/api/lib.mjs')).userKey('riverskyq');
+  await invStore().setJSON(ka, { ...(await invStore().get(ka, { type: 'json' })), coins: 1000 });
+  assert.equal((await call('POST', 'inv/mod-buy', { id: 'scarf' }, A)).data.error, 'no_item');
+  const mb = await call('POST', 'inv/mod-buy', { id: 'stargaze' }, A);
+  assert.equal(mb.status, 200, JSON.stringify(mb.data)); assert.equal(mb.data.price, 200 * C.MOD_STAR_RATE);
+  assert.equal(mb.data.item.q, 4); assert.equal(mb.data.inv.coins, 1000 - 400);
+  assert.equal((await call('POST', 'inv/mod-buy', { id: 'stargaze' }, A)).data.error, 'owned');
+  await invStore().setJSON(ka, { ...(await invStore().get(ka, { type: 'json' })), coins: 10 });
+  const nm = await call('POST', 'inv/mod-buy', { id: 'zhmerch' }, A);
+  assert.equal(nm.data.error, 'no_coins'); assert.equal(nm.data.need, 150 * C.MOD_STAR_RATE - 10);
+  const ml = await call('GET', 'admin', null, A);
+  assert.ok(JSON.stringify(ml.data).includes('mod_buy'));
+  // карточка игрока: имя котэка и что надето
+  await call('POST', 'inv/equip', { slot: 'body', u: body.u }, T);
+  const pc = await call('GET', 'player?name=invtest', null, T);
+  assert.equal(pc.data.kotek.name, 'Хината'); assert.deepEqual(pc.data.kotek.body, { it: body.it, q: body.q, lvl: body.lvl });
+  // имя котэка приходит из облачного сохранения и чистится сервером (без < > и управляющих символов, до 20 знаков)
+  const sv = (await call('GET', 'save', null, T)).data;
+  const setName = async (name) => call('PUT', 'save', { rev: (await call('GET', 'save', null, T)).data.rev, device: 'test', save: { ...sv.save, kotek: { ...sv.save.kotek, name } } }, T);
+  await setName('<b>Мурка</b>\n');
+  assert.equal((await call('GET', 'player?name=invtest')).data.kotek.name, 'bМурка/b');
+  await setName('Очень-очень-длинное-имя-котэка');
+  assert.equal((await call('GET', 'player?name=invtest')).data.kotek.name.length, 20);
+  await setName('   ');
+  assert.equal((await call('GET', 'player?name=invtest')).data.kotek.name, 'Хината');
+  // нет денег — нет кейса
+  await invStore().setJSON((await import('../netlify/functions/api/lib.mjs')).userKey('invtest'), { ...(await invStore().get((await import('../netlify/functions/api/lib.mjs')).userKey('invtest'), { type: 'json' })), coins: 3 });
+  const nc = await call('POST', 'inv/open', { case: 'basic' }, T); assert.equal(nc.data.error, 'no_coins'); assert.equal(nc.data.need, 12);
+  // удалённый аккаунт уносит инвентарь в корзину, возврат — возвращает
+  const key = (await import('../netlify/functions/api/lib.mjs')).userKey('invtest');
+  assert.equal((await call('POST', 'admin/delete-user', { name: 'invtest' }, A)).status, 200);
+  assert.equal(await invStore().get(key, { type: 'json' }), null);
+  assert.equal((await call('POST', 'admin/restore', { key }, A)).status, 200);
+  assert.equal((await invStore().get(key, { type: 'json' })).items.length, dm.data.inv.items.length);
+  log('inventory: start, legacy, earn limits, exchange, sync, cases, pity, equip, dismantle, upgrade, reroll, mod-buy, outfit, trash');
 }
 
 log('ALL API TESTS PASSED');

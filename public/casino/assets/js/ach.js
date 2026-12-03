@@ -63,12 +63,12 @@
     { id: 'lvl_50', g: 'Уровни', n: 'Олд', d: 'Дойти до 50 уровня', r: 5e9, p: () => [lvl(), 50] },
     // котэк
     { id: 'kt_feed', g: 'Котэк', n: 'Покорми Хинату', d: 'Купить котэку корм', r: 1e4, p: () => [K().feeds || 0, 1] },
-    { id: 'kt_10', g: 'Котэк', n: 'Котэк растёт', d: 'Прокачать Хинату до 10 уровня', r: 5e5, p: () => [K().lvl, 10] },
-    { id: 'kt_50', g: 'Котэк', n: 'Взрослая Хината', d: 'Прокачать Хинату до 50 уровня', r: 5e7, p: () => [K().lvl, 50] },
-    { id: 'kt_100', g: 'Котэк', n: 'Хината-легенда', d: 'Прокачать Хинату до 100 уровня', r: 1e10, p: () => [K().lvl, 100] },
-    { id: 'kt_outfit', g: 'Котэк', n: 'Модница', d: 'Надеть на Хинату окрас и одежду', r: 1e6, p: () => [['skin', 'body'].filter((s) => K().eq[s] && K().own[K().eq[s]]).length, 2] },
-    { id: 'kt_pet', g: 'Котэк', n: 'Мур-мур', d: 'Погладить Хинату 100 раз', r: 2e4, p: () => [K().pets || 0, 100] },
-    { id: 'kt_week', g: 'Котэк', n: 'Ни дня без корма', d: '7 дней подряд заходить к сытой Хинате', r: 2e6, p: () => [TR.fedStreak || 0, 7] },
+    { id: 'kt_10', g: 'Котэк', n: 'Котэк растёт', d: 'Прокачать котэка до 10 уровня', r: 5e5, p: () => [K().lvl, 10] },
+    { id: 'kt_50', g: 'Котэк', n: 'Взрослая Хината', d: 'Прокачать котэка до 50 уровня', r: 5e7, p: () => [K().lvl, 50] },
+    { id: 'kt_100', g: 'Котэк', n: 'Хината-легенда', d: 'Прокачать котэка до 100 уровня', r: 1e10, p: () => [K().lvl, 100] },
+    { id: 'kt_outfit', g: 'Котэк', n: 'Модница', d: 'Надеть на котэка окрас и одежду', r: 1e6, p: () => [N.inv ? Object.keys(N.inv.worn()).length : 0, 2] },
+    { id: 'kt_pet', g: 'Котэк', n: 'Мур-мур', d: 'Погладить котэка 100 раз', r: 2e4, p: () => [K().pets || 0, 100] },
+    { id: 'kt_week', g: 'Котэк', n: 'Ни дня без корма', d: '7 дней подряд заходить к сытому котэку', r: 2e6, p: () => [TR.fedStreak || 0, 7] },
     // хаб и лор
     { id: 'hub_comment', g: 'Хаб и лор', n: 'Есть мнение', d: 'Оставить мнение в хабе', r: 5e4, p: () => [(social() || {}).comments || 0, 1] },
     { id: 'hub_likes', g: 'Хаб и лор', n: 'Народное мнение', d: 'Собрать 10 лайков на своих мнениях', r: 5e5, p: () => [(social() || {}).likes || 0, 10] },
@@ -81,7 +81,7 @@
     { id: 'ach_25', g: 'Аккаунт', n: 'Тру фан', d: 'Получить 25 достижений', r: 1e6, item: 'badge', p: () => [done(), 25] },
   ];
   const BY = Object.fromEntries(LIST.map((a) => [a.id, a]));
-  const hasItem = (a) => !!(a.item && N.kotek && N.kotek.ITEM[a.item]);   // вещи убранных слотов не показываем
+  const hasItem = (a) => !!(a.item && N.inv && N.inv.item(a.item));   // вещи убранных слотов не показываем
   const isDone = (a) => (a.ok ? !!a.ok() : (() => { const [c, g] = a.p(); return c >= g; })());
   const progress = (a) => (a.p ? a.p() : null);
 
@@ -107,8 +107,6 @@
   const soon = () => { if (!checkT) checkT = setTimeout(() => { checkT = 0; check(); }, 700); };
   function check() {
     const fresh = [];
-    // награда сменилась (например, «Знаю всех» → «Старый мерч»): выдать тем, у кого достижение уже есть
-    if (N.kotek) LIST.forEach((a) => { if (a.item && S.ach[a.id]) N.kotek.grant(a.item); });
     // по кругу: «Тру фан» может открыться от только что полученных
     for (let pass = 0; pass < 2; pass++) {
       for (const a of LIST) {
@@ -125,10 +123,12 @@
     const items = [];
     for (const a of fresh) {
       sum += a.r;
-      if (a.item && N.kotek && N.kotek.grant(a.item)) items.push(N.kotek.ITEM[a.item].name);
+      if (hasItem(a)) items.push(N.inv.item(a.item).name);
     }
     N.addCoins(sum);
     N.save();
+    // НДН коины и вещи за достижения выдаёт сервер — по облачному сохранению
+    if (N.inv) N.inv.syncSoon();
     // звук и вибрация — только после первого касания (иначе браузер их блокирует)
     const active = !navigator.userActivation || navigator.userActivation.hasBeenActive;
     if (active) { N.audio.big(); N.haptic('success'); }

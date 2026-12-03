@@ -271,11 +271,14 @@
       if (t - lastEmptyToast > 3000) { lastEmptyToast = t; N.toast('Энергия кончилась. Подожди или жми «Полный заряд»'); }
       return;
     }
-    const gain = tapGain(tb);
+    // подстат вещей котэка «Шанс двойного тапа»
+    const dbl = N.kotek && Math.random() < N.kotek.dbl();
+    const gain = tapGain(tb) * (dbl ? 2 : 1);
     T.energy -= cost;
     S.balance += gain;
     T.earned += gain;
     T.taps++;
+    if (N.inv) N.inv.tapped();
     N.emitBalance({ instant: true });
     N.save();
     // визуал
@@ -284,7 +287,7 @@
     target.style.transform = `perspective(700px) rotateX(${(-dy * 20).toFixed(1)}deg) rotateY(${(dx * 20).toFixed(1)}deg) scale(.955)`;
     clearTimeout(tiltT);
     tiltT = setTimeout(() => { target.style.transform = ''; }, 110);
-    floater(e.clientX, e.clientY, '+' + gain, tb);
+    floater(e.clientX, e.clientY, '+' + gain + (dbl ? ' ×2' : ''), tb);
     N.haptic('light');
     N.audio.tap();
     checkLevel();

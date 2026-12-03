@@ -170,7 +170,7 @@
 
   function broke() {
     haptic('error');
-    if (S.balance < MIN_BET) toast('Ты на нуле. <a href="#/tap">Потапай</a> или <a href="#/bonus">попроси у мамы</a>', 'lose long');
+    if (S.balance < MIN_BET) toast('Ты на нуле. <a href="#/tap">Потапай</a> или <a href="#/wheel">попроси у мамы</a>', 'lose long');
     else toast('Не хватает монет. <a href="#/tap">Иди потапай</a>', 'lose');
   }
   function placeBet(game, amount) {
@@ -367,6 +367,8 @@
       lose() { tone(320, 0.28, 'sine', 0.12, 0, 130); },
       cash() { tone(990, 0.08, 'triangle', 0.12); tone(1480, 0.16, 'triangle', 0.12, 0.07); },
       boom() { noise(0.5, 0.35); tone(140, 0.45, 'sine', 0.25, 0, 38); },
+      whoosh() { noise(0.45, 0.14); tone(260, 0.4, 'sine', 0.05, 0, 900); },
+      reveal(q = 0) { const n = [523, 659, 784, 1047, 1319, 1568, 2093].slice(0, 3 + q); n.forEach((f, i) => tone(f, 0.3 + q * 0.04, 'triangle', 0.1, i * 0.065)); if (q >= 3) tone(2093, 0.6, 'sine', 0.06, n.length * 0.065, 2637); },
       gem(step = 0) { tone(880 * Math.pow(1.06, step), 0.12, 'sine', 0.11, 0, 1760 * Math.pow(1.06, step)); },
       peg() { tone(1700 + rnd() * 700, 0.03, 'sine', 0.03); },
       coin() { tone(1320, 0.06, 'square', 0.04); tone(1980, 0.1, 'square', 0.04, 0.05); },
@@ -564,7 +566,7 @@
   /* ---------- router ---------- */
   const views = {};
   let cur = null, curName = '';
-  const TABS = ['lobby', 'kotek', 'top', 'bonus', 'profile'];
+  const TABS = ['lobby', 'kotek', 'top', 'cases', 'profile'];
   function view(name, def) { views[name] = def; }
   function route() {
     let name = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'lobby';
