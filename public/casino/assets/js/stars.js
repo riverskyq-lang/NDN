@@ -99,11 +99,13 @@
     if (claiming || !N.account.user) return 0;
     claiming = true;
     try {
-      const r = await N.account.api('POST', 'shop/claim');
+      // gifts: 1 — этот сайт умеет зачислять монеты от модераторов (старые версии их не забирают)
+      const r = await N.account.api('POST', 'shop/claim', { gifts: 1 });
       const items = (r && r.items) || [];
       if (!items.length) return 0;
-      const got = [];
+      const got = [], gifts = [];
       for (const it of items) {
+        if (it.p === 'coins') { if (it.n > 0) gifts.push(it); continue; }
         let m = /^boost_(\d+)_(\d+)$/.exec(it.p);
         if (m) { addBoost(+m[1], +m[2]); got.push(`мультитап ×${m[1]} на ${m[2]} мин`); continue; }
         if (it.p === 'kotek_lvl') { if (N.kotek.starLevel()) got.push(`уровень котэка ${N.kotek.lvl}`); continue; }
@@ -111,14 +113,19 @@
         m = /^item_([a-z]+)$/.exec(it.p);
         if (m && N.inv && N.inv.item(m[1])) got.push(N.inv.item(m[1]).name);
       }
+      const sum = gifts.reduce((t, g) => t + g.n, 0);
+      if (sum) N.addCoins(sum);
       N.save(true);
       N.account.syncNow();
       if (N.inv && items.some((x) => /^item_/.test(x.p))) N.inv.refresh();
       N.audio.big(); N.haptic('success');
       N.fx.burst(innerWidth / 2, innerHeight * 0.4, 120);
+      const giftLines = gifts.map((g) => `<p class="center"><b>+${N.fmt(g.n)}</b> монет от <b>${esc(g.by || 'модератора')}</b>${g.note ? `<br><span class="muted">«${esc(g.note)}»</span>` : ''}</p>`).join('');
       N.sheet({
-        html: `${N.bigIco('star', '#ffd27a')}<h2 class="center">Спасибо за поддержку!</h2>
-          <p class="center">Пришло: <b>${got.map(esc).join(', ')}</b></p>`,
+        html: got.length
+          ? `${N.bigIco('star', '#ffd27a')}<h2 class="center">Спасибо за поддержку!</h2>
+            <p class="center">Пришло: <b>${got.map(esc).join(', ')}</b></p>${giftLines}`
+          : `${N.bigIco('gift', '#ffd27a')}<h2 class="center">Тебе выдали монеты</h2>${giftLines}`,
         actions: [{ label: 'Круто', cls: 'btn-primary' }],
       });
       if (N.current === 'kotek' && N.kotek.rerender) N.kotek.rerender();

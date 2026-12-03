@@ -49,6 +49,8 @@
     is_root: 'Постоянного модератора снять нельзя',
     not_mod: 'Он уже не модератор',
     no_trash: 'Этого аккаунта уже нет в корзине',
+    bad_amount: 'Выдать можно от 1 монеты до 1 трлн за раз',
+    self_give: 'Выдавать монеты себе могут только riverskyq и vitaincc',
   };
   const inHours = (t) => {
     const m = Math.max(1, Math.ceil((t - Date.now()) / 60000));
@@ -153,7 +155,7 @@
       social = r.social || null;
       const tgNow = !!(r.shop && r.shop.tg);
       if (isMod !== !!r.mod || tgLinked !== tgNow) { isMod = !!r.mod; tgLinked = tgNow; subs.forEach((f) => { try { f(status); } catch (e) {} }); }
-      if (r.shop && r.shop.pending && N.stars) setTimeout(() => N.stars.claim(), 300);   // оплаченное за звёзды
+      if (r.shop && (r.shop.pending || r.shop.gifts) && N.stars) setTimeout(() => N.stars.claim(), 300);   // оплаченное за звёзды
       if (r.rev > sync.rev && r.device !== device) { adopt(r, 'Прогресс подтянут из облака'); return; }
       if (r.rev > sync.rev) { sync = { rev: r.rev, at: Date.now() }; writeLS(SYNC_KEY, sync); }
       lastPushed = '';
@@ -498,6 +500,7 @@
     // права смотрящего приходят с сервера: модераторы — riverskyq, vitaincc и те, кого они назначили
     const v = p.viewer;
     const canBan = !!(v && v.mod && !p.me && !p.mod);
+    const canGive = !!(v && v.mod && (!p.me || v.root));   // выдавать монеты себе могут только постоянные модераторы
     const promoteWait = v && v.promoteNext > Date.now() ? v.promoteNext : 0;
     return `
       <div class="pl-head">
@@ -523,9 +526,10 @@
           return `<div class="row"><span class="t">${GAME_NAME[g] || esc(g)}<small>${N.fmt(x.n)} ${x.n % 10 === 1 && x.n % 100 !== 11 ? 'ставка' : [2, 3, 4].includes(x.n % 10) && ![12, 13, 14].includes(x.n % 100) ? 'ставки' : 'ставок'}</small></span>
             <span class="r ${pr > 0 ? 'c-green' : pr < 0 ? 'muted' : ''}">${pr > 0 ? '+' : pr < 0 ? '−' : ''}${short(Math.abs(pr))}</span></div>`;
         }).join('')}</div>` : ''}
-      ${canBan ? `<div class="pl-mod"><p>Ты модератор. Можно назначить этого игрока модератором (раз в сутки) или удалить аккаунт. Удалённый аккаунт 14 дней лежит в корзине «Меню модератора» — оттуда его можно вернуть.</p>
-        <button class="btn btn-glass block" type="button" data-promote ${promoteWait ? 'disabled' : ''}>${promoteWait ? `Назначить модератора — через ${inHours(promoteWait)}` : 'Сделать модератором'}</button>
-        <button class="btn btn-red block" type="button" data-ban style="margin-top:8px">Удалить аккаунт</button></div>` : ''}`;
+      ${canBan || canGive ? `<div class="pl-mod"><p>${canBan ? 'Ты модератор. Можно выдать игроку монеты, назначить его модератором (раз в сутки) или удалить аккаунт. Удалённый аккаунт 14 дней лежит в корзине «Меню модератора» — оттуда его можно вернуть.' : 'Ты модератор: можно выдать монеты.'}</p>
+        ${canGive ? `<button class="btn btn-glass block pl-give" type="button" data-give>${ic('coin')} Выдать монеты</button>` : ''}
+        ${canBan ? `<button class="btn btn-glass block" type="button" data-promote ${promoteWait ? 'disabled' : ''} style="margin-top:8px">${promoteWait ? `Назначить модератора — через ${inHours(promoteWait)}` : 'Сделать модератором'}</button>
+        <button class="btn btn-red block" type="button" data-ban style="margin-top:8px">Удалить аккаунт</button>` : ''}</div>` : ''}`;
   }
 
   function openPlayer(name) {
@@ -538,6 +542,8 @@
         try { p = await api('GET', 'player?name=' + encodeURIComponent(name)); }
         catch (e) { box.innerHTML = `<div class="empty">${esc(errText(e))}</div>`; return; }
         box.innerHTML = playerHtml(p);
+        const give = $('[data-give]', box);
+        if (give) give.addEventListener('click', () => { close(null); if (N.modmenu) N.modmenu.give(p.name, !!p.me); });
         const prom = $('[data-promote]', box);
         if (prom) prom.addEventListener('click', async () => {
           const ok = await N.confirm(`Сделать ${esc(p.name)} модератором?`, 'Модератор сможет удалять комментарии и аккаунты, читать предложку и сам назначать модераторов. Следующего назначить получится только через сутки.', 'Назначить', 'btn-primary');

@@ -14,6 +14,7 @@
     demote: 'снял(а) с модераторов',
     bot_setup: 'подключил(а) бота',
     stars_refund: 'вернул(а) звёзды игроку',
+    coins_give: 'выдал(а) монеты игроку',
   };
   const PRODUCT = (p) => {
     let m = /^boost_(\d+)_(\d+)$/.exec(p);
@@ -90,7 +91,7 @@
     box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap');
     if (tab === 'users') {
       box.innerHTML = `<label class="mod-search glass"><input id="mQ" type="search" placeholder="Найти игрока" value="${esc(q)}" autocomplete="off" enterkeyhint="search"></label>
-        <p class="mod-hint">Нажми на игрока: откроется его статистика, там можно назначить модератором или удалить аккаунт.</p>
+        <p class="mod-hint">Нажми на игрока: откроется его статистика, там можно выдать монеты, назначить модератором или удалить аккаунт.</p>
         <div class="list glass" id="mUsers"></div>`;
       drawUsers();
     } else if (tab === 'mods') {
@@ -113,7 +114,7 @@
       box.innerHTML = starsHtml() + '<h3 class="section-title">Действия модераторов</h3>' + (data.log.length ? `<div class="list glass">${data.log.map((x) => `<div class="row mod-log">
           <span class="t"><b>${esc(x.by)}</b> ${ACT[x.act] || esc(x.act)} <b>${esc(x.target)}</b>
             ${x.note ? `<span class="mod-quote">${esc(x.note)}</span>` : ''}<small>${ago(x.at)}</small></span>
-        </div>`).join('')}</div>` : '<div class="empty glass">Журнал пока пуст. Сюда попадают удаления, возвраты и назначения модераторов.</div>');
+        </div>`).join('')}</div>` : '<div class="empty glass">Журнал пока пуст. Сюда попадают удаления, возвраты, выдачи монет и назначения модераторов.</div>');
     } else if (tab === 'sug') {
       if (!sug) { box.innerHTML = '<div class="empty">Загружаем…</div>'; return; }
       if (sug.error) { box.innerHTML = `<div class="empty">${esc(sug.error)}</div>`; return; }
@@ -192,6 +193,69 @@
       catch (ex) { N.toast(err(ex), 'lose long'); }
     }
   }
+
+  /* ---------- выдать монеты (кнопка в карточке игрока) ----------
+     Сервер кладёт выдачу в очередь, монеты зачисляются, когда игрок откроет казино (stars.js → shop/claim). */
+  const GIVE_MAX = 1e12;
+  const QUICK = [1e4, 1e5, 1e6, 1e7, 1e8, 1e9];
+  // «1 000 000», «5млн», «2,5к», «10kk» → число монет
+  function parseCoins(v) {
+    const s = String(v || '').toLowerCase().replace(/[\s\u00a0\u202f_']/g, '').replace(',', '.');
+    const m = /^(\d+(?:\.\d+)?)(к|k|кк|kk|м|m|млн|б|b|млрд|т|t|трлн)?$/.exec(s);
+    if (!m) return NaN;
+    const mult = { к: 1e3, k: 1e3, кк: 1e6, kk: 1e6, м: 1e6, m: 1e6, млн: 1e6, б: 1e9, b: 1e9, млрд: 1e9, т: 1e12, t: 1e12, трлн: 1e12 }[m[2]] || 1;
+    return Math.floor(parseFloat(m[1]) * mult);
+  }
+  function give(name, self) {
+    N.haptic('light');
+    N.sheet({
+      html: `${N.bigIco('coin', '#ffd27a')}<h2 class="center">Выдать монеты</h2>
+        <p class="center">${self ? 'Себе' : `Игроку <b>${esc(name)}</b>`}. Монеты придут, когда ${self ? 'обновится казино' : 'игрок откроет казино'}. Выдача попадёт в журнал модерации.</p>
+        <form id="gvForm" class="auth-form" novalidate>
+          <label class="fld"><span>Сколько монет</span><input id="gvN" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="например, 1 000 000" enterkeyhint="next"></label>
+          <div class="gv-quick">${QUICK.map((n) => `<button type="button" class="chip" data-q="${n}">${short(n)}</button>`).join('')}</div>
+          <label class="fld"><span>За что — увидит игрок (необязательно)</span><input id="gvNote" maxlength="100" autocomplete="off" placeholder="например, победа в конкурсе" enterkeyhint="done"></label>
+          <button class="btn btn-primary block" type="submit" id="gvGo" disabled>Выдать</button>
+        </form>`,
+      actions: [{ label: 'Отмена' }],
+      onOpen(wrap, close) {
+        const inp = $('#gvN', wrap), go = $('#gvGo', wrap);
+        const upd = () => {
+          const n = parseCoins(inp.value);
+          const ok = n >= 1 && n <= GIVE_MAX;
+          go.disabled = !ok;
+          go.textContent = ok ? `Выдать ${N.fmt(n)} монет` : n > GIVE_MAX ? 'Больше 1 трлн за раз нельзя' : 'Выдать';
+        };
+        inp.addEventListener('input', upd);
+        $('.gv-quick', wrap).addEventListener('click', (e) => {
+          const b = e.target.closest('[data-q]');
+          if (!b) return;
+          inp.value = N.fmt(+b.dataset.q);
+          upd(); N.haptic('light');
+        });
+        setTimeout(() => inp.focus(), 380);
+        $('#gvForm', wrap).addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const n = parseCoins(inp.value);
+          if (!(n >= 1 && n <= GIVE_MAX) || go.dataset.busy) return;
+          go.dataset.busy = '1'; go.disabled = true;
+          try {
+            const r = await api('POST', 'admin/give', { name, coins: n, note: $('#gvNote', wrap).value });
+            close(true);
+            N.haptic('success');
+            N.toast(self ? `+${N.fmt(r.coins)} монет — зачисляем` : `<b>${esc(r.name)}</b>: +${N.fmt(r.coins)} монет. Придут, когда игрок откроет казино`, 'win long');
+            if (self && N.stars) setTimeout(() => N.stars.claim(), 400);
+            if (root) load();   // меню модератора открыто — обновим журнал
+          } catch (ex) {
+            delete go.dataset.busy;
+            upd();
+            N.toast(err(ex), 'lose long');
+          }
+        });
+      },
+    });
+  }
+  N.modmenu = { give };
 
   N.view('mod', { title: 'Меню модератора', tab: 'profile', mount, unmount() { root = null; } });
 })();

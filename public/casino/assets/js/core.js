@@ -414,6 +414,8 @@
     }
     return function haptic(kind = 'light') {
       if (!S.settings.haptics) return;
+      // до первого касания браузер всё равно не даёт вибрировать (и пишет об этом в консоль)
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
       try {
         if (navigator.vibrate) {
           const p = { light: 8, medium: 16, heavy: 30, success: [12, 60, 20], error: [35, 50, 35] }[kind] || 10;

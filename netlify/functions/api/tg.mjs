@@ -4,7 +4,8 @@
  *
  *   GET  /api/shop                       → { ok, bot, items, boosts, kotek }      — цены в звёздах
  *   POST /api/shop/invoice  (auth) { product } → { url, stars }                   — ссылка на счёт Telegram
- *   POST /api/shop/claim    (auth)        → { items: [{ id, p, stars, at }] }     — забрать оплаченное (ровно один раз)
+ *   POST /api/shop/claim    (auth) { gifts? } → { items: [{ id, p, stars, at, n?, by?, note? }] } — забрать оплаченное
+ *                                         и монеты от модераторов (ровно один раз; монеты — только если gifts: 1)
  *   POST /api/tg/login      { initData }  → как /api/login | { linked: false }    — вход, если Telegram привязан
  *   POST /api/tg/link       (auth) { initData } → { ok, tgName }                  — привязать Telegram к аккаунту
  *   POST /api/tg/unlink     (auth)        → { ok }
@@ -15,6 +16,7 @@
  *
  * Хранилища:
  *   ndn-purchases  ключ аккаунта → { list: [{ id, p, stars, at, tg, c?, r? }] } — c: когда забрано, r: когда возвращено
+ *                  и монеты от модераторов: { id, p: 'coins', n, by, note?, stars: 0, at, c? } (queueGift)
  *   ndn-tg         t_<id Telegram> → { key, at }   (в документе аккаунта поле tg — тот же id)
  *   ndn-meta/stars → { total, list: [{ id, at, key, name, p, stars, tg, r? }] } — последние 300 покупок для модераторов
  */
@@ -92,8 +94,21 @@ export function checkInitData(initData, maxAge = 86400) {
 /* ---------- состояние магазина для GET /api/save ---------- */
 export async function shopState(key, user) {
   const doc = await purchases().get(key, { type: 'json' });
-  const pending = ((doc && doc.list) || []).filter((x) => !x.c && !x.r).length;
-  return { pending, tg: !!(user && user.tg), bot: !!token() };
+  const open = ((doc && doc.list) || []).filter((x) => !x.c && !x.r);
+  // pending — покупки за звёзды, gifts — монеты от модераторов (их видит и забирает только новая версия сайта)
+  const gifts = open.filter(isGift).length;
+  return { pending: open.length - gifts, gifts, tg: !!(user && user.tg), bot: !!token() };
+}
+
+/* ---------- монеты от модераторов ----------
+ * Лежат в том же списке ndn-purchases: { id, p: 'coins', n, by, note?, stars: 0, at, c? } и приходят в казино,
+ * как покупки, ровно один раз (shop/claim). Монеты казино живут в сохранении на телефоне игрока, поэтому сервер
+ * не правит их сам: иначе сохранение с телефона и облачное разошлись бы. */
+const isGift = (x) => x.p === 'coins';
+export async function queueGift(key, gift) {
+  const g = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), p: 'coins', stars: 0, at: Date.now(), ...gift };
+  await mutateJSON(purchases(), key, (cur) => ({ list: [...((cur && cur.list) || []), g] }), { create: true });
+  return g;
 }
 
 /* ---------- магазин ---------- */
@@ -120,18 +135,21 @@ async function invoice(req) {
 async function claim(req) {
   const a = await auth(req);
   if (!a) return fail('unauthorized', 401);
+  // монеты от модераторов отдаём только сайту, который умеет их зачислять (старая версия из кеша их бы потеряла)
+  const b = await body(req).catch(() => ({}));
+  const take = (x) => !x.c && !x.r && (!isGift(x) || !!(b && b.gifts));
   let got = [];
   // забираем атомарно: одна и та же покупка не выдастся дважды даже с двух устройств
   await mutateJSON(purchases(), a.key, (cur) => {
     const list = (cur && cur.list) || [];
-    got = list.filter((x) => !x.c && !x.r);
+    got = list.filter(take);
     if (!got.length) return undefined;
     const t = Date.now();
-    return { list: list.map((x) => (!x.c && !x.r ? { ...x, c: t } : x)) };
+    return { list: list.map((x) => (take(x) ? { ...x, c: t } : x)) };
   }, { create: true });
   // вещи за звёзды сразу кладём в инвентарь (inv.mjs)
-  if (got.length) await grantStar(a, got).catch((e) => console.error('grantStar', e));
-  return json({ items: got.map(({ id, p, stars, at }) => ({ id, p, stars, at })) });
+  if (got.some((x) => !isGift(x))) await grantStar(a, got).catch((e) => console.error('grantStar', e));
+  return json({ items: got.map(({ id, p, stars, at, n, by, note }) => (isGift({ p }) ? { id, p, stars, at, n, by, note: note || '' } : { id, p, stars, at })) });
 }
 
 /* ---------- привязка Telegram ---------- */

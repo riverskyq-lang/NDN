@@ -14,6 +14,8 @@
  *   POST   /api/admin/restore     (модератор) { key }  → { ok, name }   — вернуть аккаунт из корзины
  *   POST   /api/admin/promote     (модератор) { name } → { ok, next }   | 429 { next } — раз в сутки
  *   POST   /api/admin/demote      (riverskyq, vitaincc) { name } → { ok } — снять модератора
+ *   POST   /api/admin/give        (модератор) { name, coins, note? } → { ok, name, coins } — выдать монеты казино:
+ *                                 придут, когда игрок откроет казино; себе — только riverskyq и vitaincc
  *   GET    /api/suggestions       (модератор)          → { list }        — предложка за 7 дней
  *   POST   /api/suggestions       (кто угодно) { text } → { ok }         | 429 { next }
  */
@@ -24,6 +26,7 @@ import {
   byBalanceSort, byLevelSort, killSessions, logMod,
 } from './lib.mjs';
 import { invStore, outfitOf, kotekName } from './inv.mjs';
+import { queueGift } from './tg.mjs';
 
 const DAY = 24 * 3600e3;
 export const COMMENT_COOLDOWN = 30 * DAY;   // один комментарий в 30 дней
@@ -32,6 +35,8 @@ export const COMMENT_MAX = 500;             // символов
 const COMMENTS_KEEP = 5000;
 const AVATAR_MAX = 1024 * 1024;             // 1 МБ
 export const SUGGEST_TTL = 7 * DAY;         // предложения хранятся 7 дней
+export const GIVE_MAX = 1e12;               // модератор выдаёт за раз не больше триллиона монет (защита от лишних нулей)
+const GIVE_NOTE = 100;                      // символов в подписи к выдаче
 const SUGGEST_MAX = 1000;                   // символов
 const SUGGEST_PER_DAY = 3;                  // с одного аккаунта или адреса — не больше трёх в сутки
 
@@ -255,7 +260,7 @@ async function player(req) {
   if (!u) return fail('no_player', 404);
   const mods = modKeys(modDoc);
   // что может сделать смотрящий, если он модератор
-  const viewer = a && mods.has(a.key) ? { mod: true, promoteNext: promoteNext(modDoc, a.key) } : null;
+  const viewer = a && mods.has(a.key) ? { mod: true, root: rootKeys().has(a.key), promoteNext: promoteNext(modDoc, a.key) } : null;
   const save = u.save || {};
   const st = save.stats || {};
   const T = save.tapper || {};
@@ -418,6 +423,27 @@ async function promote(req) {
 
 const rootKeys = () => new Set(ROOT_MODS.map((n) => userKey(n)));
 
+/* Выдать монеты казино. Монеты живут в сохранении игрока, поэтому выдача ждёт в ndn-purchases, пока игрок
+   не откроет казино (там они зачисляются ровно один раз). Назначенные модераторы не могут выдавать себе. */
+const groupDigits = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+async function giveCoins(req) {
+  const [a, err] = await requireMod(req);
+  if (err) return err;
+  const b = await body(req);
+  const coins = Math.floor(Number(b.coins));
+  if (!Number.isFinite(coins) || coins < 1 || coins > GIVE_MAX) return fail('bad_amount', 400, { max: GIVE_MAX });
+  const name = String(b.name || '').trim();
+  if (!name || name.length > 40) return fail('no_player', 404);
+  const key = userKey(name);
+  if (key === a.key && !rootKeys().has(a.key)) return fail('self_give', 403);
+  const u = await users().get(key, { type: 'json' });
+  if (!u) return fail('no_player', 404);
+  const note = cleanText(b.note).replace(/\s+/g, ' ').trim().slice(0, GIVE_NOTE);
+  await queueGift(key, { n: coins, by: a.user.name, ...(note ? { note } : {}) });
+  await logMod(a.user.name, 'coins_give', u.name, `${groupDigits(coins)} монет${note ? ` · ${note}` : ''}`);
+  return json({ ok: true, name: u.name, coins });
+}
+
 async function demote(req) {
   const [a, err] = await requireMod(req);
   if (err) return err;
@@ -512,6 +538,7 @@ export async function socialHandler(req, route, context) {
   if (route === 'admin/restore' && m === 'POST') return restoreUser(req);
   if (route === 'admin/promote' && m === 'POST') return promote(req);
   if (route === 'admin/demote' && m === 'POST') return demote(req);
+  if (route === 'admin/give' && m === 'POST') return giveCoins(req);
   if (route === 'suggestions' && m === 'GET') return listSuggestions(req);
   if (route === 'suggestions' && m === 'POST') return postSuggestion(req, context);
   return null;

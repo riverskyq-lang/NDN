@@ -183,6 +183,31 @@ let ov = await call('GET', 'admin', null, V);
 assert.equal(ov.status, 200); assert.equal(ov.data.me.root, false);
 assert.deepEqual(ov.data.mods.map((m) => m.name).sort(), ['riverskyq', 'vitaincc', 'Виталия'].sort());
 assert.ok(ov.data.users.some((u) => u.name === 'prostoy'));
+// ---------- выдача монет модератором ----------
+assert.equal((await call('POST', 'admin/give', { name: 'prostoy', coins: 1000 }, PT)).status, 403);   // не модератор
+for (const coins of [0, -5, 2e12, 'abc', null]) assert.equal((await call('POST', 'admin/give', { name: 'prostoy', coins }, V)).data.error, 'bad_amount');
+assert.equal((await call('POST', 'admin/give', { name: 'nikogo', coins: 5 }, V)).data.error, 'no_player');
+assert.equal((await call('POST', 'admin/give', { name: 'Виталия', coins: 5 }, V)).data.error, 'self_give');   // себе — только постоянные
+let gv = await call('POST', 'admin/give', { name: 'PROSTOY', coins: 1234567.9, note: '  за\nконкурс  ' }, V);
+assert.equal(gv.status, 200, JSON.stringify(gv.data)); assert.equal(gv.data.coins, 1234567); assert.equal(gv.data.name, 'prostoy');
+assert.equal((await call('POST', 'admin/give', { name: 'prostoy', coins: 500 }, A)).status, 200);
+let sp = await call('GET', 'save', null, PT); assert.equal(sp.data.shop.gifts, 2); assert.equal(sp.data.shop.pending, 0);
+assert.equal((await call('POST', 'shop/claim', null, PT)).data.items.length, 0, 'старая версия сайта монеты не забирает');
+const [g1, g2] = await Promise.all([call('POST', 'shop/claim', { gifts: 1 }, PT), call('POST', 'shop/claim', { gifts: 1 }, PT)]);
+const gl = [...g1.data.items, ...g2.data.items];
+assert.equal(gl.length, 2, 'каждая выдача приходит ровно один раз');
+const g0 = gl.find((x) => x.n === 1234567);
+assert.equal(g0.p, 'coins'); assert.equal(g0.by, 'Виталия'); assert.equal(g0.note, 'за конкурс');
+assert.equal(gl.find((x) => x.n === 500).note, '');
+assert.equal((await call('GET', 'save', null, PT)).data.shop.gifts, 0);
+assert.equal((await call('POST', 'shop/claim', { gifts: 1 }, PT)).data.items.length, 0);
+assert.equal((await call('POST', 'admin/give', { name: 'riverskyq', coins: 10 }, A)).status, 200);   // постоянный — себе можно
+assert.equal((await call('POST', 'shop/claim', { gifts: 1 }, A)).data.items[0].n, 10);
+ov = await call('GET', 'admin', null, V);
+assert.ok(ov.data.log.some((x) => x.act === 'coins_give' && x.by === 'Виталия' && x.target === 'prostoy' && x.note === '1 234 567 монет · за конкурс'));
+pl = await call('GET', 'player?name=prostoy', null, A); assert.equal(pl.data.viewer.root, true);
+pl = await call('GET', 'player?name=prostoy', null, V); assert.equal(pl.data.viewer.root, false);
+log('give coins: mods only, limits, self only for root mods, delivered once via shop/claim, logged');
 // корзина: удаляем kapchuk (с аватаркой, комментарием и лайком) и возвращаем
 const pc = await call('POST', 'comments', { text: 'мнение простого' }, PT);
 await call('POST', `comments/${pc.data.comment.id}/like`, { on: true }, KC);
@@ -205,7 +230,7 @@ assert.equal((await call('GET', c.data.me.ava.slice(5))).status, 200);
 lb = await call('GET', 'leaderboard'); assert.ok(lb.data.byBalance.some((x) => x.name === 'kapchuk'));
 ov = await call('GET', 'admin', null, A);
 assert.ok(!ov.data.trash.some((x) => x.name === 'kapchuk'));
-assert.deepEqual(ov.data.log.slice(0, 3).map((x) => x.act), ['user_restore', 'user_delete', 'demote']);
+assert.deepEqual(ov.data.log.slice(0, 6).map((x) => x.act), ['user_restore', 'user_delete', 'coins_give', 'coins_give', 'coins_give', 'demote']);
 assert.ok(ov.data.log.some((x) => x.act === 'promote') && ov.data.log.some((x) => x.act === 'comment_delete'));
 log('mod menu: demote (root only), trash + restore with comments/likes/avatar, log');
 
