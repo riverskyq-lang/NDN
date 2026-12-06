@@ -9,7 +9,7 @@
  * сами: у вещи хранятся только качество, состояние, уровень и подстаты, а основной стат считается отсюда.
  * Меняешь что-то — подними VERSION, чтобы сайт перекачал каталог.
  */
-export const VERSION = 6;
+export const VERSION = 7;
 
 /** Качества: шанс в обычном кейсе, предел прокачки, сколько подстатов сразу, осколки за разбор. */
 export const QUALITIES = [
@@ -84,6 +84,11 @@ export const ITEMS = [
   { id: 'lava', slot: 'skin', name: 'Лавовая' },
   { id: 'kakmerch', slot: 'body', name: 'Мерч x КАКАЯ РАЗНИЦА' },
   { id: 'fold', slot: 'skin', name: 'Вислоухая' },
+  { id: 'offwhite', slot: 'body', name: 'Футболка Off-White' },
+  { id: 'stussy', slot: 'body', name: 'Худи Stussy' },
+  { id: 'joker', slot: 'body', name: 'Джокер' },
+  { id: 'killa', slot: 'body', name: 'KILLA' },
+  { id: 'pivo', slot: 'body', name: 'Худи Пивозавр' },
   // награды за достижения
   { id: 'parchment', slot: 'skin', name: 'Пергаментная', pool: [], ach: 'lore_books', bound: true },
   { id: 'oldmerch', slot: 'body', name: 'Старый мерч', pool: [], ach: 'lore_people', bound: true },

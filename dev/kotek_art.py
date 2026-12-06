@@ -44,10 +44,32 @@ FILES.update({
     # готовые PNG с прозрачностью (папка одежда/png)
     'одежда/png/вязанная кофта': 'denim', 'одежда/png/костюм крупье': 'dealer', 'одежда/png/смокинг': 'tux',
     'одежда/png/худи ндн': 'nenew', 'одежда/png/красный мерч': 'redmerch',
+    'одежда/png/новые/Футболка Off-White': 'offwhite', 'одежда/png/новые/Худи Stussy': 'stussy', 'одежда/png/новые/Джокер': 'joker',
+    'одежда/png/новые/KILLA': 'killa', 'одежда/png/новые/Худи Пивозавр': 'pivo',
     'одежда/png/новые/Лавовая (окрас)': 'lava', 'одежда/png/новые/Мерч x КАКАЯ РАЗНИЦА': 'kakmerch', 'одежда/png/мерч жанульки': 'zhmerch', 'одежда/png/старый мерч': 'oldmerch',
 })
-# вещи со светлым контуром и тёмными деталями внутри (линии вязки): всё внутри контура остаётся непрозрачным
-SOLID = set()
+# вещи со светлым контуром и тёмными деталями внутри (линии вязки, чёрная ткань): всё внутри контура остаётся непрозрачным
+SOLID = {'offwhite'}
+# на исходнике вокруг вещи нарисован тонкий контур кошки: оставляем только саму вещь (самое большое пятно)
+BLOB = set()
+# худи на том же шаблоне, что Thrasher: форму (прозрачность) берём у него, цвет — свой
+MASK = {'stussy': 'hoodie', 'pivo': 'hoodie'}
+
+
+def only_blob(img):
+    """Убирает тонкие линии вокруг вещи: остаётся самое большое сплошное пятно (с дырками внутри — заливаем)."""
+    a = np.asarray(img)[:, :, 3].astype(np.float32) / 255
+    core = ndi.binary_opening(a > 0.35, structure=np.ones((3, 3)), iterations=3)
+    lab, n = ndi.label(core)
+    if not n:
+        return img
+    sizes = ndi.sum(core, lab, range(1, n + 1))
+    keep = ndi.binary_fill_holes(lab == (np.argmax(sizes) + 1))
+    keep = ndi.binary_dilation(keep, iterations=4)
+    soft = np.clip(ndi.gaussian_filter(keep.astype(np.float32), 1.2) * 1.4, 0, 1)
+    arr = np.asarray(img).copy()
+    arr[:, :, 3] = (a * soft * 255).astype(np.uint8)
+    return Image.fromarray(arr, 'RGBA')
 
 
 def cut(path, overlay, solid=False, T=14):
@@ -121,6 +143,13 @@ def main(src):
         # окрас — из папки «окрасы» или с пометкой «(окрас)» в имени файла: вся кошка, миниатюра без центрирования
         skin = stem.startswith('окрасы') or '(окрас)' in stem
         layer = cut(hit[0], overlay=not skin, solid=id_ in SOLID)
+        if id_ in BLOB:
+            layer = only_blob(layer)
+        if id_ in MASK:
+            src_ = [p for p in glob.glob(os.path.join(src, [k for k, v in FILES.items() if v == MASK[id_]][0] + '.*'))][0]
+            arr = np.asarray(only_blob(cut(src_, overlay=True))).copy()   # без слабого свечения вокруг
+            arr[:, :, :3] = np.asarray(cut(hit[0], overlay=True, solid=True))[:, :, :3]
+            layer = Image.fromarray(arr, 'RGBA')
         f, t, m = save(layer, id_), save(thumb(layer, whole=skin), id_ + '.t'), save(layer.resize((MID, MID), Image.LANCZOS), id_ + '.m')
         art[id_] = [f, t, m]
         used |= {f, t, m}
