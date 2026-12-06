@@ -4,7 +4,8 @@
  *
  *   GET  /api/inv/catalog              → каталог (catalog.mjs): качества, вещи, кейсы, заработок
  *   GET  /api/inv            (auth)    → инвентарь (создаётся при первом заходе, со стартовыми бонусами и переходом старых вещей)
- *   POST /api/inv/open       (auth) { case }        → { item, inv } — открыть кейс
+ *   POST /api/inv/open       (auth) { case, n?, slot? } → { item, items, inv } — открыть кейс; n: 10 — десять сразу (OPEN_MANY),
+ *                                                     slot — окрас или одежда для кейса с pick; бесплатные открытия (free) идут первыми
  *   POST /api/inv/equip      (auth) { slot, u }     → { inv } — надеть вещь u в слот (u: null — снять)
  *   POST /api/inv/lock       (auth) { u }           → { inv } — замок от случайного разбора (переключатель)
  *   POST /api/inv/earn       (auth) { kind, n? }    → { got, inv } — login, feed, toy, tap (n — тапов с прошлого раза)
@@ -23,17 +24,20 @@
  *   free: { кейс: штук }, opened: { кейс: всего }, pity: { кейс: { качество: открыто без него } }, gtd: { кейс: true },
  *   day: { d, feed, toy, taps, tapGot, ex, buys }, login: { d, streak }, paid: { lvl, ach: [id] }, star: [id покупки],
  *   exUntil?: до какого времени курс обмена ×2, exBuys?: [{ id покупки, days }],
- *   holds?: [{ id лота, price, at }] — НДН коины, отложенные на покупку с рынка (market.mjs)
+ *   holds?: [{ id лота, price, at }] — НДН коины, отложенные на покупку с рынка (market.mjs),
+ *   bp?, bpq? — батлпасс (bp.mjs)
  * }
+ * У вещи из батлпасса есть tr: 1 — её можно продать на рынке, даже если сама вещь в каталоге bound.
  * У вещи на рынке есть listed (id лота) и listedAt: её нельзя надеть, прокачать, перековать и разобрать.
  */
 import { randomInt } from 'node:crypto';
-import { store, json, fail, body, auth, mutateJSON, ApiError, isModKey, logMod } from './lib.mjs';
+import { store, json, fail, body, auth, mutateJSON, ApiError, isModKey, logMod, kyivDay } from './lib.mjs';
 import {
-  CATALOG, VERSION, QUALITIES, WEAR, STATS, SLOTS, ITEMS, ITEM, CASES, EARN, INV_MAX, MAX_SUBS, DAY_TZ, UPGRADE, MOD_STAR_RATE,
-  EXRATE, poolOf, mainValue, upCost,
+  CATALOG, VERSION, QUALITIES, WEAR, STATS, SLOTS, ITEMS, ITEM, CASES, EARN, INV_MAX, MAX_SUBS, UPGRADE, MOD_STAR_RATE,
+  EXRATE, OPEN_MANY, poolOf, mainValue, upCost,
 } from './catalog.mjs';
 import { settle } from './market.mjs';
+import { bpView, bpTrack, bpPaidByStars, bpRevoke } from './bp.mjs';
 
 export const invStore = () => store('ndn-inv');
 const purchases = () => store('ndn-purchases');
@@ -66,7 +70,7 @@ function rollSubs(slot, n) {
   return subs;
 }
 /** Новый экземпляр вещи. q, w — индексы качества и состояния (w по умолчанию — случайно). */
-function makeItem(doc, itemId, q, w = null, src = 'case') {
+export function makeItem(doc, itemId, q, w = null, src = 'case') {
   const it = ITEM[itemId];
   doc.seq = (doc.seq || 0) + 1;
   return {
@@ -76,18 +80,7 @@ function makeItem(doc, itemId, q, w = null, src = 'case') {
 }
 
 /* ---------- день по Киеву ---------- */
-// Старые базы часовых поясов знают только Europe/Kiev — ошибка здесь уронила бы весь API, поэтому с запасными вариантами.
-const dayFmt = (() => {
-  for (const timeZone of [DAY_TZ, 'Europe/Kiev', 'UTC']) {
-    try { return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }); } catch { /* следующий */ }
-  }
-  return null;
-})();
-const today = (t = Date.now()) => {
-  // собираем ГГГГ-ММ-ДД из частей: так не зависит от того, как локаль форматирует дату
-  const p = Object.fromEntries(dayFmt.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
-  return `${p.year}-${p.month}-${p.day}`;
-};
+const today = kyivDay;
 const yesterday = () => today(Date.now() - 864e5);
 export function freshDay(doc) {
   const d = today();
@@ -164,6 +157,7 @@ export function view(doc) {
     held: (doc.holds || []).reduce((t, h) => t + h.price, 0),
     sales: doc.sales || [],
     login: { today: doc.login && doc.login.d === today(), streak: (doc.login && doc.login.streak) || 0 },
+    bp: bpView(doc),
   };
 }
 
@@ -188,23 +182,34 @@ function rollQuality(doc, caseId) {
   return q;
 }
 
-async function openCase(a, caseId) {
+async function openCase(a, b) {
+  const caseId = String(b.case || '');
   const c = CASES[caseId];
   if (!c) return fail('no_case', 404);
-  const [doc, item] = await change(a, (d) => {
-    if (c.limit && (d.opened[caseId] || 0) >= c.limit) throw new ApiError('case_limit', 400);
-    if (d.items.length >= INV_MAX) throw new ApiError('inv_full', 400);
-    const free = (d.free && d.free[caseId]) || 0;
-    if (free > 0) d.free[caseId] = free - 1;
-    else if (d.coins < c.price) throw new ApiError('no_coins', 400, { need: c.price - d.coins });
-    else d.coins -= c.price;
-    const q = rollQuality(d, caseId);
-    const pool = ITEMS.filter((x) => poolOf(x).includes(c.pool));
-    const inst = makeItem(d, pickOne(pool).id, q);
-    d.items.push(inst);
-    return inst;
+  const n = +b.n === OPEN_MANY ? OPEN_MANY : 1;
+  const slot = c.pick ? String(b.slot || '') : '';
+  if (c.pick && !SLOTS[slot]) return fail('bad_slot', 400);
+  const [doc, list] = await change(a, (d) => {
+    if (c.limit && (d.opened[caseId] || 0) + n > c.limit) throw new ApiError('case_limit', 400);
+    if (d.items.length + n > INV_MAX) throw new ApiError('inv_full', 400);
+    // сначала тратятся бесплатные открытия (старт, батлпасс), за остальное — НДН коины
+    const free = Math.min(n, (d.free && d.free[caseId]) || 0);
+    if (c.pass && free < n) throw new ApiError('no_ticket', 400);
+    const cost = (n - free) * c.price;
+    if (d.coins < cost) throw new ApiError('no_coins', 400, { need: cost - d.coins });
+    if (free) d.free[caseId] -= free;
+    d.coins -= cost;
+    const pool = ITEMS.filter((x) => poolOf(x).includes(c.pool) && (!slot || x.slot === slot));
+    const res = [];
+    for (let i = 0; i < n; i++) {
+      const inst = makeItem(d, pickOne(pool).id, rollQuality(d, caseId));
+      d.items.push(inst);
+      res.push(inst);
+    }
+    bpTrack(d, 'cases', n);
+    return res;
   });
-  return json({ item: out(item), inv: view(doc) });
+  return json({ item: out(list[0]), items: list.map(out), inv: view(doc) });
 }
 
 /* ---------- надеть, замок ---------- */
@@ -273,6 +278,7 @@ async function exchange(a) {
     // курс ×2 за звёзды: НДН коинов вдвое больше, цена и лимит те же
     const got = e.each * ((d.exUntil || 0) > Date.now() ? EXRATE.mult : 1);
     d.coins += got;
+    bpTrack(d, 'ex');
     return { price: p, got };
   });
   return json({ got: res.got, price: res.price, inv: view(doc) });
@@ -325,6 +331,7 @@ async function upgrade(a, b) {
     d.shards -= cost.shards;
     inst.spent = (inst.spent || 0) + cost.shards;
     inst.lvl++;
+    bpTrack(d, 'up');
     let gain = null;
     if (inst.lvl % UPGRADE.subEvery === 0) {
       const subs = (inst.subs = inst.subs || []);
@@ -415,12 +422,18 @@ export function outfitOf(doc) {
 /* ---------- для других модулей ---------- */
 /** Выдать вещи за звёзды по только что забранным покупкам (tg.mjs → claim). */
 export async function grantStar(a, list) {
-  if (!list.some((x) => /^(item_|ex2_)/.test(x.p || ''))) return [];
+  if (!list.some((x) => /^(item_|ex2_|bp_)/.test(x.p || ''))) return [];
   const doc0 = await loadDoc(a);
   if (!doc0) return [];
   const [, got] = await change(a, (d) => {
     const res = [];
     for (const x of list) {
+      if (/^bp_\d+$/.test(x.p || '')) {              // батлпасс: платная линия текущего сезона, один раз на покупку
+        if ((d.star || []).includes(x.id)) continue;
+        d.star = [...(d.star || []), x.id];
+        bpPaidByStars(d, x.id);
+        continue;
+      }
       const offer = EXRATE.offers.find((o) => o.id === x.p);
       if (offer) {                                   // курс ×2: продлеваем срок, один раз на покупку
         if ((d.star || []).includes(x.id)) continue;
@@ -441,6 +454,10 @@ export async function grantStar(a, list) {
 /** Возврат звёзд: вещь из этой покупки забирается, курс ×2 укорачивается на купленный срок. */
 export async function revokeStar(key, purchaseId) {
   await mutateJSON(invStore(), key, (d) => {
+    if (d.bp && d.bp.pid === purchaseId) {          // батлпасс: платная линия закрывается, забранное остаётся
+      const next = structuredClone(d);
+      return bpRevoke(next, purchaseId) ? next : undefined;
+    }
     const ex = (d.exBuys || []).find((x) => x.id === purchaseId);
     if (ex) {
       const next = structuredClone(d);
@@ -475,7 +492,7 @@ export async function invHandler(req, route) {
   }
   if (m !== 'POST') return fail('not_found', 404);
   const b = await body(req);
-  if (route === 'inv/open') return openCase(a, String(b.case || ''));
+  if (route === 'inv/open') return openCase(a, b);
   if (route === 'inv/equip') return equip(a, b);
   if (route === 'inv/lock') return lock(a, b);
   if (route === 'inv/earn') return earn(a, b);

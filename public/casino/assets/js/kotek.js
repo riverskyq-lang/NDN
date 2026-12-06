@@ -208,6 +208,13 @@
     purr();
     render();
   }
+  /** Бесплатный корм (награда батлпасса): +h часов сытости, но не больше запаса. */
+  function freeFood(h) {
+    settleSat();
+    K.sat = Math.min(SAT_MAX, K.sat + h);
+    N.save();
+    if (root) render();
+  }
   /** Уровень за звёзды (покупка пришла с сервера, вызывает stars.js). */
   function starLevel() {
     if (K.lvl >= MAX_LVL) return false;
@@ -441,7 +448,7 @@
   setInterval(trackDay, 60e3);
 
   N.kotek = {
-    incomeMult, incomeMultOver, tapMult, luck, dbl, totals, fed, satAt, settle: settleSat, starLevel, starLvlPrice,
+    incomeMult, incomeMultOver, tapMult, luck, dbl, totals, fed, satAt, settle: settleSat, starLevel, starLvlPrice, freeFood,
     rerender: render, catHtml, artUrl, warm, warmWorn, renameSheet, get lvl() { return K.lvl; }, get name() { return kname(); },
   };
   N.view('kotek', { title: 'Котэк', mount, unmount });

@@ -9,7 +9,7 @@
  * сами: у вещи хранятся только качество, состояние, уровень и подстаты, а основной стат считается отсюда.
  * Меняешь что-то — подними VERSION, чтобы сайт перекачал каталог.
  */
-export const VERSION = 5;
+export const VERSION = 6;
 
 /** Качества: шанс в обычном кейсе, предел прокачки, сколько подстатов сразу, осколки за разбор. */
 export const QUALITIES = [
@@ -102,6 +102,8 @@ export const poolOf = (x) => x.pool || ['basic'];
  * Кейсы. odds — шансы качеств по порядку QUALITIES. pity — гарант: { индекс качества: через сколько кейсов }
  * (считается «это качество или лучше»). limit — сколько раз можно открыть за всё время. free — сколько
  * выдаётся бесплатно на старте. guarantee — «хотя бы одно такое качество за limit открытий».
+ * pass — не продаётся, открывается только бесплатно (из батлпасса). pick — перед открытием игрок выбирает слот
+ * (окрас или одежда). Кейсы с ценой можно открывать и по 10 штук сразу.
  */
 export const CASES = {
   starter: {
@@ -114,7 +116,13 @@ export const CASES = {
     odds: [0.60, 0.25, 0.10, 0.04, 0.01], pity: { 3: 30, 4: 80 },
     look: { c1: '#b07bff', c2: '#4a22c9', accent: '#ffd27a' },
   },
+  plus: {
+    name: 'Кейс Хината+', desc: 'Из батлпасса: шансы выше, а окрас или одежду выбираешь сам перед открытием', price: 0, pool: 'basic',
+    odds: [0, 0.45, 0.30, 0.18, 0.07], pass: true, pick: true,
+    look: { c1: '#ffd27a', c2: '#d0541a', accent: '#fff4cf' },
+  },
 };
+export const OPEN_MANY = 10;                     // «открыть 10 сразу»
 
 /** Заработок НДН коинов. День считается по Киеву. */
 export const EARN = {
@@ -148,11 +156,85 @@ export const EXRATE = {
   offers: [{ id: 'ex2_7', days: 7, stars: 50 }, { id: 'ex2_30', days: 30, stars: 150 }],
 };
 
+/*
+ * Батлпасс (bp.mjs): сезон BP.days дней, BP.levels уровней по BP.xp опыта. Сезоны идут подряд с BP.start (день по Киеву).
+ * Бесплатная линия — у всех, платная — за звёзды или НДН коины (вдвое дороже) и включает задания «для платного».
+ * Награда — [вид, значение, качество?]:
+ *   ndn — НДН коины, shards — осколки, case — бесплатное открытие кейса, item — вещь (качество третьим числом; такую можно продать) —
+ *   это выдаёт сервер; hours — монеты казино за N часов дохода, feed — N мисок корма (+24 ч сытости), boost — мультитап [×, минут],
+ *   kotek — уровни котэка — это зачисляет сайт (оно хранится в его сохранении).
+ */
+export const BP = {
+  start: '2026-12-06',          // первый день первого сезона
+  days: 10, levels: 50, xp: 100,
+  stars: 100, ndn: 200,         // цена платной линии: звёзды или НДН коины
+  refund: 16,                   // платная линия: каждые 5 уровней — 16 НДН коинов, к 50-му возвращается 80% цены (160)
+  login: 50,                    // опыт за первый заход в день
+  daily: 3, elite: 2,           // заданий на день: всем и ещё для платной линии
+  taskXp: 100, seasonXp: 200,   // опыт за дневное и сезонное задание
+  buyLevel: { ndn: 15, max: 10 },
+  after: { xp: 500, ndn: 10 },  // после последнего уровня: каждые 500 опыта — 10 НДН коинов
+};
+const BP_SMALL = {
+  f: [['ndn', 3], ['shards', 5], ['hours', 1], ['feed', 1]],
+  p: [['ndn', 6], ['shards', 10], ['hours', 2], ['boost', [5, 10]]],
+};
+/** Награды линии по уровням: [0] пустой, [1…50] — списки наград. */
+function bpLine(paid) {
+  const line = [[]];
+  for (let l = 1; l <= BP.levels; l++) {
+    const r = [];
+    if (!paid) {
+      if (l === BP.levels) r.push(['case', 'plus']);
+      else if (l % 10 === 0) r.push(['case', 'basic']);
+      else r.push(BP_SMALL.f[(l - 1) % 4]);
+    } else {
+      if ([10, 35, 45, 50].includes(l)) r.push(['case', 'plus']);
+      else if (l % 5 === 0) r.push(['case', 'basic']);
+      else r.push(BP_SMALL.p[(l - 1) % 4]);
+      if (l % 5 === 0) r.push(['ndn', BP.refund]);
+      if (l === 25) r.push(['kotek', 1]);
+      if (l === BP.levels) r.push(['item', 'zhmerch', 3]);
+    }
+    line.push(r);
+  }
+  return line;
+}
+export const BP_LINES = { f: bpLine(false), p: bpLine(true) };
+/* Задания. c — счётчик: cases, ex, market, up, days считает сервер; остальные присылает сайт (tile и blk — рекорды). */
+export const BP_TASKS = [
+  { id: 'bets', t: 'Сделай 30 ставок в играх казино', c: 'bets', n: 30 },
+  { id: 'wins', t: 'Выиграй 10 раз', c: 'wins', n: 10 },
+  { id: 'x10', t: 'Поймай выигрыш ×10 или больше', c: 'x10', n: 1 },
+  { id: 'taps', t: 'Натапай 1 000 раз', c: 'taps', n: 1000 },
+  { id: 'feed', t: 'Покорми котэка', c: 'feed', n: 1 },
+  { id: 'case', t: 'Открой кейс', c: 'cases', n: 1 },
+  { id: 'mini', t: 'Набери 2 000 очков в 2048 или «Блоках»', c: 'mini', n: 2000 },
+  { id: 'roul', t: 'Сыграй 5 раз в рулетку', c: 'roul', n: 5 },
+  { id: 'wheel', t: 'Покрути колесо', c: 'wheel', n: 1 },
+  { id: 'bets100', t: 'Сделай 100 ставок', c: 'bets', n: 100 },
+  { id: 'taps3k', t: 'Натапай 3 000 раз', c: 'taps', n: 3000 },
+  { id: 'wins25', t: 'Выиграй 25 раз', c: 'wins', n: 25 },
+];
+export const BP_SEASON = [
+  { id: 's_cases', t: 'Открой 10 кейсов', c: 'cases', n: 10 },
+  { id: 's_market', t: 'Купи или продай вещь на рынке', c: 'market', n: 1 },
+  { id: 's_up', t: 'Прокачай вещь', c: 'up', n: 1 },
+  { id: 's_1024', t: 'Собери плитку 1024 в 2048', c: 'tile', n: 1024 },
+  { id: 's_blk', t: 'Набери 3 000 очков в «Блоках» за одну игру', c: 'blk', n: 3000 },
+  { id: 's_bets', t: 'Сделай 500 ставок', c: 'bets', n: 500 },
+  { id: 's_x50', t: 'Поймай выигрыш ×50 или больше', c: 'x50', n: 1 },
+  { id: 's_taps', t: 'Натапай 20 000 раз', c: 'taps', n: 20000 },
+  { id: 's_days', t: 'Заходи 7 разных дней', c: 'days', n: 7 },
+  { id: 's_rr3', t: 'Переживи 3 щелчка подряд в русской рулетке', c: 'rr3', n: 1 },
+];
+
 /** Каталог для сайта: то же самое одним объектом. */
 export const CATALOG = {
   v: VERSION, qualities: QUALITIES, wear: WEAR, stats: STATS, slots: SLOTS, mainGrowth: MAIN_GROWTH, maxSubs: MAX_SUBS, upgrade: UPGRADE,
   items: ITEMS.map((x) => ({ ...x, pool: poolOf(x) })), cases: CASES, earn: EARN, invMax: INV_MAX, modStarRate: MOD_STAR_RATE,
-  market: MARKET, exrate: EXRATE,
+  market: MARKET, exrate: EXRATE, openMany: OPEN_MANY,
+  bp: { ...BP, lines: BP_LINES, tasks: BP_TASKS, season: BP_SEASON },
 };
 
 /** Основной стат вещи с учётом качества, состояния и уровня (в процентах, до десятых). */

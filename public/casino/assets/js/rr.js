@@ -167,6 +167,7 @@
     }
     // щелчок: гнездо пустое, барабан проворачивается к следующему
     n++;
+    if (n === 3 && N.bp) N.bp.track('rr3');
     N.audio.click(); N.haptic('light');
     stage.classList.remove('alive'); void stage.offsetWidth; stage.classList.add('alive');
     paint();

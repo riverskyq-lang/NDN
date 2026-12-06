@@ -106,6 +106,10 @@
       market_mine: `Не больше ${(e && e.data && e.data.max) || 10} лотов сразу`, market_full: 'Рынок переполнен, попробуй позже',
       bad_price: 'Цена — целое число НДН коинов', gone: 'Этот лот уже купили или сняли', own_lot: 'Это твой лот',
       buy_limit: `Сегодня уже ${(e && e.data && e.data.max) || 10} покупок — завтра снова`, sold: 'Пока ты думал, лот купили',
+      no_ticket: 'Этот кейс открывается только бесплатно — из батлпасса', bad_slot: 'Выбери: окрас или одежда',
+      bp_off: 'Сезон батлпасса ещё не начался', bp_paid: 'Платный батлпасс уже куплен', bp_nothing: 'Забирать пока нечего',
+      bp_locked: 'Этот уровень ещё не открыт', bp_not_paid: 'Это награда платного батлпасса',
+      bp_level_limit: `Купить можно не больше ${(e && e.data && e.data.max) || 10} уровней за сезон`, bp_max: 'Все уровни уже пройдены',
     };
     return T[e && e.code] || N.account.errText(e);
   }
@@ -243,7 +247,7 @@
     const it = item(x.it), q = qual(x.q);
     return `<div class="iv-q" style="--q:${q.color}">${esc(q.name)}</div>
       <h2 class="iv-title" style="color:${q.color}">${esc(it.name)}${x.lvl ? ` <span>+${x.lvl}</span>` : ''}</h2>
-      <p class="iv-sub">${esc(wear(x.w).name)} · ${esc(cat.slots[it.slot].name.toLowerCase())}${it.bound ? ' · не продаётся' : ''}</p>`;
+      <p class="iv-sub">${esc(wear(x.w).name)} · ${esc(cat.slots[it.slot].name.toLowerCase())}${it.bound && !x.tr ? ' · не продаётся' : ''}</p>`;
   }
   /** Осколки, которые даст разбор (как на сервере). */
   const dismantleValue = (x) => qual(x.q).shards + Math.floor((x.spent || 0) * cat.upgrade.refund);
@@ -266,7 +270,7 @@
           <span>Пока вещь на рынке, её нельзя надеть, прокачать или разобрать.${lot ? ` Лот снимется сам ${N.market.leftText(lot.exp)}.` : ''}</span></div>
         <button class="btn btn-glass block" data-a="unlist">Снять с продажи</button>`;
     }
-    const canSell = !it.bound && !on && !!(N.market);
+    const canSell = (!it.bound || !!x.tr) && !on && !!(N.market);
     return `<div class="kt-prev iv-reveal" style="--q:${q.color}">${N.kotek.catHtml({ ...wornIds(), [it.slot]: x.it })}<i class="iv-glint"></i></div>
       ${titleHtml(x)}
       ${statsHtml(x, true)}

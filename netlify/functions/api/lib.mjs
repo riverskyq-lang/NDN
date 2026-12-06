@@ -1,6 +1,33 @@
 /* Общие хелперы API: хранилище, ответы, авторизация */
 import { getStore } from '@netlify/blobs';
 import { createHash, randomBytes } from 'node:crypto';
+import { DAY_TZ } from './catalog.mjs';
+
+/* ---------- день по Киеву (дневные лимиты, сезоны батлпасса) ---------- */
+// Старые базы часовых поясов знают только Europe/Kiev — ошибка здесь уронила бы весь API, поэтому с запасными вариантами.
+const dayFmt = (() => {
+  for (const timeZone of [DAY_TZ, 'Europe/Kiev', 'UTC']) {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }); } catch { /* следующий */ }
+  }
+  return null;
+})();
+/** Дата по Киеву: ГГГГ-ММ-ДД (собираем из частей — так не зависит от того, как локаль форматирует дату). */
+export const kyivDay = (t = Date.now()) => {
+  const p = Object.fromEntries(dayFmt.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+};
+/** Номер дня от 1970-01-01 для даты ГГГГ-ММ-ДД и обратно. */
+export const dayNum = (d) => Math.round(Date.parse(d + 'T00:00:00Z') / 864e5);
+export const dayStr = (n) => new Date(n * 864e5).toISOString().slice(0, 10);
+/** Момент (мс), когда в Киеве начинается день d: полночь там — это 22:00 или 21:00 по UTC накануне. */
+export function kyivMidnight(d) {
+  const base = Date.parse(d + 'T00:00:00Z');
+  for (const h of [2, 3, 1, 0, 4]) {
+    const t = base - h * 3600e3;
+    if (kyivDay(t) === d && kyivDay(t - 1) !== d) return t;
+  }
+  return base;
+}
 
 export const MAX_BODY = 300_000;
 export const MAX_BALANCE = 1e15;

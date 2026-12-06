@@ -22,6 +22,7 @@ import { randomBytes } from 'node:crypto';
 import { store, json, fail, body, auth, mutateJSON, ApiError } from './lib.mjs';
 import { ITEM, QUALITIES, INV_MAX, MARKET, SLOTS } from './catalog.mjs';
 import { loadDoc, change, view, out, freshDay } from './inv.mjs';
+import { bpTrack } from './bp.mjs';
 
 const mstore = () => store('ndn-market');
 const invStore = () => store('ndn-inv');
@@ -109,6 +110,7 @@ export async function settle(a, doc) {
         if (!deal.sp) {
           const got = deal.price - deal.fee;
           d.coins += got;
+          bpTrack(d, 'market');
           res.sold.push({ it: inst.it, q: inst.q, price: deal.price, got });
           d.sales = [{ it: inst.it, q: inst.q, price: deal.price, got, at: deal.at }, ...(d.sales || [])].slice(0, 20);
         }
@@ -125,7 +127,7 @@ export async function settle(a, doc) {
     for (const h of [...(d.holds || [])]) {
       const deal = dealOf.get(h.id);
       if (deal && deal.b === a.key) {
-        if (!deal.bp) { const x = copyFor(d, deal.item); d.items.push(x); res.got.push(x); }
+        if (!deal.bp) { const x = copyFor(d, deal.item); d.items.push(x); res.got.push(x); bpTrack(d, 'market'); }
         d.holds = d.holds.filter((x) => x.id !== h.id);
         delivered.add(deal.id);
         dirty = true;
@@ -166,6 +168,7 @@ async function settleSeller(key, dealId) {
     const n = structuredClone(d);
     n.items = n.items.filter((x) => x.u !== inst.u);
     n.coins += deal.price - deal.fee;
+    bpTrack(n, 'market');
     n.sales = [{ it: inst.it, q: inst.q, price: deal.price, got: deal.price - deal.fee, at: Date.now() }, ...(n.sales || [])].slice(0, 20);
     return n;
   });
@@ -197,7 +200,7 @@ async function sell(a, b) {
     const inst = d.items.find((x) => x.u === String(b.u || ''));
     if (!inst) throw new ApiError('no_item', 404);
     const it = ITEM[inst.it];
-    if (!it || it.bound) throw new ApiError('bound', 400);                     // эксклюзивы и награды не продаются
+    if (!it || (it.bound && !inst.tr)) throw new ApiError('bound', 400);      // эксклюзивы и награды не продаются (кроме вещей из батлпасса)
     if (inst.listed) throw new ApiError('listed', 400);
     if (Object.values(d.eq || {}).includes(inst.u)) throw new ApiError('equipped', 400);
     if (d.items.filter((x) => x.listed).length >= MARKET.maxMine) throw new ApiError('market_mine', 400, { max: MARKET.maxMine });

@@ -236,6 +236,7 @@
     }
     b.score += gained;
     if (b.score > (b.best || 0)) b.best = b.score;
+    if (N.bp) N.bp.record('blk', b.score);
     b.earned = (b.earned || 0) + N.mini.award('blocks', gained);
     if (b.pieces.every((x) => !x)) newSet();
     if (!b.pieces.some((x) => x && anyFit(cellsOf(x)))) { b.over = true; N.audio.lose(); }

@@ -22,6 +22,10 @@ async function devApi(req, url) {
   if (url.pathname === '/api/dev/coins') doc.coins += 1000;
   if (url.pathname === '/api/dev/newday') { doc.day = null; doc.login = { d: '', streak: doc.login ? doc.login.streak : 0 }; }
   if (url.pathname === '/api/dev/ex2') doc.exUntil = Math.max(Date.now(), doc.exUntil || 0) + 7 * 864e5;   // курс обмена ×2 на неделю
+  // батлпасс: +500 опыта; новый день (счётчики и задания дня заново, снова опыт за вход); конец сезона (награды придут сами)
+  if (url.pathname === '/api/dev/bpxp' && doc.bp) doc.bp.xp += 500;
+  if (url.pathname === '/api/dev/bpday' && doc.bp) { doc.bp.d = 'x'; doc.bp.ld = ''; }
+  if (url.pathname === '/api/dev/bpseason' && doc.bp) doc.bp.s -= 1;
   await invStore().setJSON(a.key, doc);
   return new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } });
 }

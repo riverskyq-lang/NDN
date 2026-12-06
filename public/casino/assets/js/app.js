@@ -37,6 +37,7 @@
         <section class="hero glass">
           <button class="hero-logo-btn" id="lLogo" type="button" aria-label="Не для нью"><img class="hero-logo" src="assets/img/logo.webp" alt="" width="900" height="399" draggable="false"></button>
         </section>
+        <div id="lBp">${N.bp ? N.bp.ctaHtml() : ''}</div>
         <a class="promo glass" href="#/tap">
           <span class="promo-art" style="--art:url(/assets/img/door-casino.png);--d:2s" aria-hidden="true"><span class="promo-art__fill"></span><span class="promo-art__sheen"></span></span>
           <div class="t"><b>Тапалка</b><span id="lTap">${tapLine()}</span></div>

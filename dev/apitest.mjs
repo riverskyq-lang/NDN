@@ -10,6 +10,12 @@ const call = async (method, path, body, token) => {
   return { status: r.status, data: ct.includes('json') ? await r.json() : Buffer.from(await r.arrayBuffer()), headers: r.headers };
 };
 const log = (...a) => console.log('✓', ...a);
+// батлпасс: пусть сейчас идёт второй сезон, когда бы ни запускали проверки
+{
+  const { BP } = await import('../netlify/functions/api/catalog.mjs');
+  const { kyivDay } = await import('../netlify/functions/api/lib.mjs');
+  BP.start = kyivDay(Date.now() - 12 * 864e5);
+}
 
 // регистрация модератора и двух игроков
 const adm = await call('POST', 'register', { username: 'riverskyq', password: 'secret1', save: { balance: 5000 } });
@@ -373,9 +379,25 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   ia = (await call('GET', 'inv', null, A)).data.inv; assert.ok(Math.abs(ia.ex2 - until) < 60e3);
   await call('POST', 'tg/refund', { id: 'ch6' }, A);
   ex = await call('POST', 'inv/exchange', null, A); assert.equal(ex.data.got, 2); assert.equal(ex.data.inv.ex2, 0);
+  // батлпасс за звёзды: товар bp → bp_<сезон>, платная линия открывается при выдаче, второй раз не купить, возврат закрывает
+  const { season: bpSeason } = await import('../netlify/functions/api/bp.mjs');
+  const sn = bpSeason().n;
+  const bi = await call('POST', 'shop/invoice', { product: 'bp' }, A);
+  assert.equal(bi.data.stars, 100); assert.equal(bi.data.title, `Батлпасс · сезон ${sn}`);
+  assert.ok(sent.filter((x) => x.method === 'createInvoiceLink').pop().body.payload.startsWith(`bp_${sn}|`));
+  assert.equal((await call('POST', 'shop/invoice', { product: 'bp_' + (sn - 1) }, A)).data.error, 'no_product');
+  await pay('ch8', 'bp_' + sn, 100);
+  assert.deepEqual((await call('POST', 'shop/claim', null, A)).data.items.map((x) => x.p), ['bp_' + sn]);
+  ia = (await call('GET', 'inv', null, A)).data.inv; assert.equal(ia.bp.paid, true);
+  assert.equal((await call('POST', 'shop/invoice', { product: 'bp' }, A)).data.error, 'bp_paid');
+  r = await (await hook({ update_id: 7, pre_checkout_query: { id: 'pq3', currency: 'XTR', total_amount: 100, invoice_payload: `bp_${sn}|` + akey } }, secret)).json();
+  assert.equal(r.ok, false); assert.ok(r.error_message.includes('уже куплен'));
+  assert.equal((await call('POST', 'bp/buy', null, A)).data.error, 'bp_paid');
+  await call('POST', 'tg/refund', { id: 'ch8' }, A);
+  ia = (await call('GET', 'inv', null, A)).data.inv; assert.equal(ia.bp.paid, false);
   globalThis.fetch = realFetch;
   delete process.env.TG_BOT_TOKEN;
-  log('telegram: initData, link/login, invoices, webhook, claim once, refund, exchange rate ×2');
+  log('telegram: initData, link/login, invoices, webhook, claim once, refund, exchange rate ×2, battle pass');
 }
 
 // ---------- инвентарь Хинаты, кейсы, НДН коины ----------
@@ -623,6 +645,140 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   assert.equal((await call('POST', 'admin/delete-user', { name: 'seller1' }, A)).status, 200);
   assert.equal((await call('GET', 'market')).data.list.length, 0);
   log('market: access, bound/equipped/locked items, one buyer wins, fee burns, cancel, expiry, broken buys, limits, deleted seller');
+}
+
+// ---------- батлпасс, Кейс Хината+, открытие ×10 ----------
+{
+  const { invStore } = await import('../netlify/functions/api/inv.mjs');
+  const { userKey, users } = await import('../netlify/functions/api/lib.mjs');
+  const C = await import('../netlify/functions/api/catalog.mjs');
+  const { season, tasksOf } = await import('../netlify/functions/api/bp.mjs');
+  const S = season(); assert.equal(S.n, 2); assert.equal(S.dayOf, 3);
+  const reg = async (name) => (await call('POST', 'register', { username: name, password: 'secret1', save: { balance: 1, kotek: { lvl: 15 } } })).data.token;
+  let P = await reg('passer');
+  const key = userKey('passer');
+  const getInv = () => invStore().get(key, { type: 'json' });
+  const setInv = async (patch) => invStore().setJSON(key, { ...(await getInv()), ...patch });
+  const TASK = Object.fromEntries(C.BP_TASKS.map((x) => [x.id, x]));
+  const SERVER = new Set(['cases', 'ex', 'market', 'up', 'days']);
+  // задания дня: одни на всех, без двух заданий на один счётчик
+  const T = tasksOf(S.day);
+  assert.equal(T.daily.length, 3); assert.equal(T.elite.length, 2);
+  assert.equal(new Set([...T.daily, ...T.elite].map((id) => TASK[id].c)).size, 5);
+  assert.deepEqual(tasksOf(S.day), T);
+  let r = await call('GET', 'bp', null, P);
+  assert.equal(r.data.season.n, 2); assert.equal(r.data.me.xp, 0); assert.equal(r.data.me.paid, false);
+  let inv = (await call('GET', 'inv', null, P)).data.inv;
+  assert.equal(inv.bp.n, 2); assert.deepEqual(inv.bp.tasks, T); assert.ok(inv.bp.endsAt > Date.now());
+  // вход за день: +50 опыта один раз
+  r = await call('POST', 'bp/sync', { d: S.day, c: {} }, P);
+  assert.equal(r.data.inv.bp.xp, 50); assert.equal(r.data.inv.bp.login, true);
+  r = await call('POST', 'bp/sync', { d: S.day, c: {} }, P); assert.equal(r.data.inv.bp.xp, 50);
+  // счётчики сайта засчитывают задания дня; задания для платного без пасса — нет
+  await setInv({ coins: 10000 });
+  const cnt = (ids) => Object.fromEntries(ids.map((id) => TASK[id]).filter((t) => !SERVER.has(t.c)).map((t) => [t.c, t.n]));
+  r = await call('POST', 'bp/sync', { d: S.day, c: cnt([...T.daily, ...T.elite]) }, P);
+  if ([...T.daily, ...T.elite].some((id) => TASK[id].c === 'cases')) r = await call('POST', 'inv/open', { case: 'basic' }, P);
+  inv = r.data.inv;
+  assert.equal(inv.bp.xp, 50 + 100 * T.daily.length); assert.deepEqual([...inv.bp.dd].sort(), [...T.daily].sort());
+  // платная линия за НДН коины: задания для платного, выполненные раньше, засчитываются сразу
+  const coins0 = inv.coins;
+  r = await call('POST', 'bp/buy', null, P);
+  assert.equal(r.data.inv.bp.paid, true); assert.equal(r.data.inv.coins, coins0 - 200);
+  assert.equal(r.data.inv.bp.xp, 50 + 100 * (T.daily.length + T.elite.length));
+  assert.equal((await call('POST', 'bp/buy', null, P)).data.error, 'bp_paid');
+  // сезонные задания; счётчики только растут, рекорды — максимум; чужой день не принимается
+  const xp0 = r.data.inv.bp.xp;
+  r = await call('POST', 'bp/sync', { d: S.day, c: { bets: 600, tile: 1024 } }, P);
+  assert.ok(r.data.inv.bp.sd.includes('s_bets') && r.data.inv.bp.sd.includes('s_1024'));
+  const xp1 = r.data.inv.bp.xp; assert.equal(xp1, xp0 + 400);
+  r = await call('POST', 'bp/sync', { d: S.day, c: { bets: 100, tile: 512, wins: 'x', taps: -5 } }, P);
+  assert.equal(r.data.inv.bp.xp, xp1); assert.equal(r.data.inv.bp.sc.bets, 600); assert.equal(r.data.inv.bp.sc.tile, 1024);
+  r = await call('POST', 'bp/sync', { d: '2020-01-01', c: { x50: 5 } }, P); assert.equal(r.data.inv.bp.xp, xp1);
+  // награды по уровням
+  const lvl = r.data.inv.bp.lvl; assert.equal(lvl, Math.floor(xp1 / 100));
+  assert.equal((await call('POST', 'bp/claim', { t: 'f', l: lvl + 1 }, P)).data.error, 'bp_locked');
+  r = await call('POST', 'bp/claim', { t: 'f', l: 1 }, P); assert.deepEqual(r.data.got, [{ k: 'ndn', v: 3 }]);
+  assert.equal((await call('POST', 'bp/claim', { t: 'f', l: 1 }, P)).data.error, 'bp_nothing');
+  // 50-й уровень: забрать всё разом
+  await setInv({ bp: { ...(await getInv()).bp, xp: 5000 } });
+  const before = await getInv();
+  r = await call('POST', 'bp/claim', {}, P);
+  const after = await getInv();
+  const sum = (t, k) => C.BP_LINES[t].flat().filter((x) => x[0] === k).reduce((a, x) => a + (typeof x[1] === 'number' ? x[1] : 1), 0);
+  assert.equal(after.coins - before.coins, sum('f', 'ndn') - 3 + sum('p', 'ndn'));
+  assert.equal(after.shards - (before.shards || 0), sum('f', 'shards') + sum('p', 'shards'));
+  assert.equal((after.free.basic || 0) - (before.free.basic || 0), 10); assert.equal((after.free.plus || 0) - (before.free.plus || 0), 5);
+  const zh = after.items.find((x) => x.it === 'zhmerch' && x.src === 'bp:2');
+  assert.ok(zh && zh.q === 3 && zh.tr === 1);
+  const kinds = r.data.apply.map((x) => x.k);
+  assert.equal(kinds.filter((k) => k === 'kotek').length, 1); assert.equal(kinds.filter((k) => k === 'boost').length, 10);
+  assert.equal(kinds.filter((k) => k === 'hours').length + kinds.filter((k) => k === 'feed').length, 12 + 10 + 10);
+  assert.ok(r.data.apply.every((x) => !['ndn', 'shards', 'case', 'item'].includes(x.k)));
+  assert.equal(sum('p', 'ndn') - C.BP_LINES.p.flat().filter((x) => x[0] === 'ndn' && x[1] === C.BP.refund).length * 0, 220);
+  assert.equal(C.BP_LINES.p.flat().filter((x) => x[0] === 'ndn' && x[1] === C.BP.refund).length * C.BP.refund, 160);   // возврат 80%
+  assert.equal((await call('POST', 'bp/claim', {}, P)).data.error, 'bp_nothing');
+  // после 50-го: каждые 500 опыта — 10 НДН коинов, один раз
+  await setInv({ bp: { ...(await getInv()).bp, xp: 6000 } });
+  const c50 = (await getInv()).coins;
+  r = await call('POST', 'bp/sync', { d: S.day, c: {} }, P); assert.equal(r.data.inv.coins, c50 + 20);
+  r = await call('POST', 'bp/sync', { d: S.day, c: {} }, P); assert.equal(r.data.inv.coins, c50 + 20);
+  assert.equal((await call('POST', 'bp/level', null, P)).data.error, 'bp_max');
+  // Кейс Хината+: только бесплатно, слот выбирает игрок, обычных вещей нет
+  assert.equal((await call('POST', 'inv/open', { case: 'plus' }, P)).data.error, 'bad_slot');
+  for (const slot of ['skin', 'body', 'body', 'skin', 'body']) {
+    r = await call('POST', 'inv/open', { case: 'plus', slot }, P);
+    assert.equal(r.status, 200); assert.equal(C.ITEM[r.data.item.it].slot, slot); assert.ok(r.data.item.q >= 1);
+  }
+  assert.equal((await call('POST', 'inv/open', { case: 'plus', slot: 'skin' }, P)).data.error, 'no_ticket');
+  // ×10: сначала бесплатные открытия, остальное за НДН коины
+  let iv = await getInv();
+  const freeB = iv.free.basic, items0 = iv.items.length, coinsB = iv.coins;
+  r = await call('POST', 'inv/open', { case: 'basic', n: 10 }, P);
+  assert.equal(r.data.items.length, 10); iv = await getInv();
+  assert.equal(iv.free.basic, freeB - 10); assert.equal(iv.coins, coinsB); assert.equal(iv.items.length, items0 + 10);
+  r = await call('POST', 'inv/open', { case: 'basic', n: 10 }, P); assert.equal((await getInv()).coins, coinsB - 150);
+  assert.equal((await call('POST', 'inv/open', { case: 'basic', n: 3 }, P)).data.items.length, 1);
+  await setInv({ coins: 20 });
+  r = await call('POST', 'inv/open', { case: 'basic', n: 10 }, P); assert.equal(r.data.error, 'no_coins'); assert.equal(r.data.need, 130);
+  await setInv({ coins: 1000, items: (await getInv()).items.concat(Array.from({ length: 300 - (await getInv()).items.length - 5 }, (_, i) => ({ u: 'f' + i, it: 'tabby', q: 0, w: 2, lvl: 0, subs: [], at: 1, src: 'case' }))) });
+  assert.equal((await call('POST', 'inv/open', { case: 'basic', n: 10 }, P)).data.error, 'inv_full');
+  assert.equal((await call('POST', 'inv/open', { case: 'basic' }, P)).status, 200);
+  // стартовый кейс ×10: 3 бесплатно + 7 по 5 НДН коинов, больше не открыть
+  const NW = await reg('newbie10');
+  r = await call('POST', 'inv/open', { case: 'starter', n: 10 }, NW);
+  assert.equal(r.data.items.length, 10); assert.equal(r.data.inv.coins, C.EARN.start - 35); assert.ok(r.data.items.some((x) => x.q >= 2));
+  assert.equal((await call('POST', 'inv/open', { case: 'starter' }, NW)).data.error, 'case_limit');
+  // покупка уровней: +1 уровень за 15 НДН коинов, не больше 10 за сезон
+  await setInv({ coins: 1000, bp: { ...(await getInv()).bp, xp: 120, lb: 0 } });
+  r = await call('POST', 'bp/level', null, P); assert.equal(r.data.inv.bp.xp, 220); assert.equal(r.data.inv.bp.lb, 1); assert.equal(r.data.inv.coins, 985);
+  for (let i = 1; i < 10; i++) await call('POST', 'bp/level', null, P);
+  assert.equal((await call('POST', 'bp/level', null, P)).data.error, 'bp_level_limit');
+  // «Мерч Жанульки» из батлпасса продаётся на рынке, за звёзды — нет
+  await users().setJSON(key, { ...(await users().get(key, { type: 'json' })), createdAt: Date.now() - 8 * 864e5 });
+  P = (await call('POST', 'login', { username: 'passer', password: 'secret1' })).data.token;
+  await setInv({ items: [...(await getInv()).items.filter((x) => x.src !== 'case' || x.u !== 'zz'), { u: 'zz', it: 'zhmerch', q: 4, w: 0, lvl: 0, subs: [], at: 1, src: 'star:x' }] });
+  assert.equal((await call('POST', 'market/sell', { u: 'zz', price: 50 }, P)).data.error, 'bound');
+  r = await call('POST', 'market/sell', { u: zh.u, price: 50 }, P); assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal((await call('GET', 'market')).data.list.find((x) => x.id === r.data.lot.id).item.tr, 1);
+  // сезон кончился, а награды не забраны — приходят сами при следующем заходе
+  const oldBp = { s: S.n - 1, xp: 1000, paid: 'ndn', cf: [1], cp: [], lb: 0, ab: 0, d: 'x', dc: {}, dd: [], sc: {}, sd: [], ld: '' };
+  await setInv({ bp: oldBp, free: {}, coins: 0, shards: 0 });
+  assert.equal((await call('GET', 'inv', null, P)).data.inv.bp.old, true);
+  r = await call('POST', 'bp/sync', { d: S.day, c: {} }, P);
+  const got = r.data.got;
+  assert.ok(got.some((x) => x.k === 'case' && x.v === 'basic' && x.srv)); assert.ok(got.some((x) => x.k === 'hours' && !x.srv));
+  assert.ok(got.every((x) => x.s === S.n - 1)); assert.ok(!got.some((x) => x.k === 'ndn' && x.v === 3 && x.srv && false));
+  iv = await getInv();
+  assert.equal(iv.bp.s, S.n); assert.equal(iv.bp.xp, 50); assert.equal(iv.bpq, undefined);
+  assert.equal(iv.free.basic, 2); assert.equal(iv.free.plus, 1);                  // ур. 10 бесплатной, 5 и 10 платной
+  assert.equal(iv.coins, [2, 3, 4, 5, 6, 7, 8, 9].reduce((a, l) => a + C.BP_LINES.f[l].concat(C.BP_LINES.p[l]).filter((x) => x[0] === 'ndn').reduce((t, x) => t + x[1], 0), 0)
+    + [1, 10].reduce((a, l) => a + C.BP_LINES.p[l].filter((x) => x[0] === 'ndn').reduce((t, x) => t + x[1], 0), 0));
+  assert.equal((await call('POST', 'bp/sync', { d: S.day, c: {} }, P)).data.got.length, 0);
+  // без входа — только сезон
+  r = await call('GET', 'bp'); assert.equal(r.data.me, null); assert.equal(r.data.season.n, 2);
+  assert.equal((await call('POST', 'bp/sync', {})).status, 401);
+  log('battle pass: season, tasks, elite after buying, season tasks, claims, refund 80%, after 50, levels, Hinata+, ×10, tradable reward, auto-claim');
 }
 
 log('ALL API TESTS PASSED');

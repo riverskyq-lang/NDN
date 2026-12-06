@@ -1,6 +1,9 @@
 /* Вкладка «Кейсы»: НДН коины за сегодня, кейсы, обмен монет, эксклюзивы за звёзды — и открытие кейса.
+   Сверху переключатель «Кейсы | Пасс | Рынок»: батлпасс — bp.js, рынок — market.js (монтируются, только когда открыты).
    Открытие: коробка трясётся и раскрывается, лента с вещами крутится и замедляется, выпавшая вещь
-   показывается крупно в цвете своего качества. Выпавшую вещь выбирает сервер (inv.mjs), лента — только показ.
+   показывается крупно в цвете своего качества. ×10: коробка раскрывается, десять карточек переворачиваются по очереди,
+   лучшая — последней. Кейс с pick (Хината+) сначала спрашивает: окрас или одежда.
+   Выпавшее выбирает сервер (inv.mjs), анимация — только показ.
    Шансы, цены, цвета коробок — в каталоге (netlify/functions/api/catalog.mjs). */
 (() => {
   'use strict';
@@ -74,18 +77,36 @@
   /* ---------- открытие ---------- */
   let busy = false;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  function canOpen(id) {
+  const many = () => cat().openMany || 10;
+  /** Сколько НДН коинов стоит открыть n штук (бесплатные открытия идут первыми). */
+  const costOf = (id, n) => { const c = cat().cases[id], st = inv(); return Math.max(0, n - ((st && st.free && st.free[id]) || 0)) * c.price; };
+  function canOpen(id, n = 1) {
     const c = cat().cases[id], st = inv();
     if (!st) return false;
-    if (c.limit && (st.opened[id] || 0) >= c.limit) { N.toast('Этот кейс больше не открыть'); return false; }
-    if (st.items.length >= cat().invMax) { N.toast('Инвентарь полон — разбери лишнее в «Котэке»', 'lose'); return false; }
+    if (c.limit && (st.opened[id] || 0) + n > c.limit) { N.toast('Этот кейс больше не открыть'); return false; }
+    if (st.items.length + n > cat().invMax) { N.toast('Инвентарь полон — разбери лишнее в «Котэке»', 'lose'); return false; }
     const free = (st.free && st.free[id]) || 0;
-    if (!free && st.coins < c.price) {
+    if (c.pass && free < n) { N.toast('Этот кейс — из батлпасса'); setTab('pass'); return false; }
+    const cost = costOf(id, n);
+    if (st.coins < cost) {
       N.haptic('error');
-      N.toast(`Не хватает ${c.price - st.coins} НДН коинов`, 'lose');
+      N.toast(`Не хватает ${cost - st.coins} НДН коинов`, 'lose');
       return false;
     }
     return true;
+  }
+  /** Кейс с выбором слота: окрас или одежда. */
+  function chooseSlot(c) {
+    const sl = cat().slots;
+    return N.sheet({
+      html: `<div class="cs-what">${caseArt(c)}</div><h2 class="center">${esc(c.name)}</h2>
+        <p class="center">Что ищем? Шансы те же, просто кейс выбирает только из этого слота.</p>
+        <div class="cs-pick">${Object.keys(sl).map((k) => `<button class="btn btn-glass" data-slot="${k}">${ic(k === 'skin' ? 'cat' : 'gift')}<b>${esc(sl[k].name)}</b></button>`).join('')}</div>`,
+      actions: [{ label: 'Отмена', value: null }],
+      onOpen(wrap, close) {
+        wrap.addEventListener('click', (e) => { const b = e.target.closest('[data-slot]'); if (b) close(b.dataset.slot); });
+      },
+    });
   }
   /** Лента: случайные вещи пула со случайным качеством; выигрыш — на позиции WIN. */
   function stripCards(c, win, n, WIN) {
@@ -100,10 +121,15 @@
     }).join('');
   }
 
-  async function openCase(id) {
+  async function openCase(id, slot) {
     if (busy || !cat() || !inv() || !canOpen(id)) return;
-    busy = true;
     const c = cat().cases[id];
+    if (c.pick && !slot) {
+      slot = await chooseSlot(c);
+      if (!slot) return;
+      return openCase(id, slot);
+    }
+    busy = true;
     const L = c.look || {};
     const ov = document.createElement('div');
     ov.className = 'co s-box';
@@ -143,7 +169,7 @@
       ov.classList.add('shake');
       for (let i = 0; i < 5 && !skip; i++) { N.audio.thunk(); N.haptic('light'); await wait(190 - i * 18); }
     })();
-    const [r] = await Promise.all([I().call('inv/open', { case: id }, { quiet: true }).then((x) => x || { error: true }), shake]);
+    const [r] = await Promise.all([I().call('inv/open', { case: id, ...(slot ? { slot } : {}) }, { quiet: true }).then((x) => x || { error: true }), shake]);
     if (!r || r.error || !r.item) {
       close();
       N.toast('Не получилось открыть кейс. Проверь интернет и попробуй ещё', 'lose');
@@ -205,10 +231,106 @@
     if (cards[WIN]) cards[WIN].classList.add('win');
     N.haptic('medium');
     await wait(skip ? 0 : 650);
-    reveal(ov, win, id, close);
+    reveal(ov, win, id, close, slot);
   }
 
-  function reveal(ov, x, caseId, close) {
+  /* ---------- ×10: коробка раскрывается, десять карточек переворачиваются по очереди ---------- */
+  async function openMany(id) {
+    const n = many();
+    if (busy || !cat() || !inv() || !canOpen(id, n)) return;
+    busy = true;
+    const c = cat().cases[id], L = c.look || {};
+    const ov = document.createElement('div');
+    ov.className = 'co co-many s-box';
+    ov.style.cssText = `--c1:${L.c1 || '#b07bff'};--c2:${L.c2 || '#4a22c9'};--ac:${L.accent || '#ffd27a'}`;
+    const sparks = Array.from({ length: 14 }, () => `<i style="--x:${(Math.random() * 100).toFixed(1)}%;--d:${(2.6 + Math.random() * 2.8).toFixed(2)}s;--w:${(-Math.random() * 5).toFixed(2)}s;--s:${(0.6 + Math.random() * 0.9).toFixed(2)}"></i>`).join('');
+    ov.innerHTML = `<div class="co-bg"></div><div class="co-sparks">${sparks}</div><div class="co-flash"></div>
+      <div class="co-top"><b>${esc(c.name)} ×${n}</b><span class="co-status">Открываем…</span></div>
+      <div class="co-stage"><div class="co-box">${caseArt(c, true)}</div><div class="co-grid"></div></div>
+      <button class="co-skip" type="button">Пропустить</button>`;
+    document.body.appendChild(ov);
+    ov.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    requestAnimationFrame(() => ov.classList.add('in'));
+    N.haptic('medium');
+    let skip = false;
+    const status = $('.co-status', ov);
+    $('.co-skip', ov).addEventListener('click', () => { skip = true; N.haptic('light'); });
+    const close = () => {
+      ov.classList.remove('in'); ov.classList.add('out');
+      setTimeout(() => ov.remove(), 320);
+      busy = false;
+      document.removeEventListener('keydown', onKey);
+    };
+    const onKey = (e) => { if (e.key === 'Escape' && ov.classList.contains('s-res')) close(); };
+    document.addEventListener('keydown', onKey);
+    const shake = (async () => {
+      await wait(450);
+      ov.classList.add('shake');
+      for (let i = 0; i < 6 && !skip; i++) { N.audio.thunk(); N.haptic('light'); await wait(170 - i * 14); }
+    })();
+    const [r] = await Promise.all([I().call('inv/open', { case: id, n }, { quiet: true }), shake]);
+    if (!r || !r.items) {
+      close();
+      N.toast('Не получилось открыть кейсы. Проверь интернет и попробуй ещё', 'lose');
+      return;
+    }
+    // лучшие — в конце: так интереснее
+    const list = r.items.slice().sort((a, b) => a.q - b.q || a.lvl - b.lvl);
+    for (const x of list) if (x.q >= 3 && N.kotek) N.kotek.warm([x.it], true);
+    ov.classList.remove('shake');
+    ov.classList.add('burst');
+    N.audio.cash(); N.audio.whoosh(); N.haptic('heavy');
+    await wait(skip ? 0 : 420);
+    ov.classList.remove('s-box', 'burst');
+    ov.classList.add('s-grid');
+    status.textContent = 'Выпало';
+    const grid = $('.co-grid', ov);
+    grid.innerHTML = list.map((x, i) => {
+      const it = I().item(x.it) || { name: '' }, q = I().qual(x.q), th = N.kotek.artUrl(x.it, true);
+      return `<button class="co-g q${x.q}" style="--q:${q.color};--i:${i}" data-u="${x.u}" type="button"><span class="co-g__in">
+        <span class="co-g__back">${ic('case')}</span>
+        <span class="co-g__face"><span class="co-g__img">${th ? `<img src="${th}" alt="" decoding="async">` : ''}</span><b>${esc(it.name)}</b><small>${esc(q.name)}</small></span>
+      </span></button>`;
+    }).join('');
+    const cards = $$('.co-g', grid);
+    for (let i = 0; i < cards.length; i++) {
+      if (!skip) await wait(i === cards.length - 1 && list[i].q >= 3 ? 520 : 170);
+      cards[i].classList.add('flip');
+      const q = list[i].q;
+      if (!skip) {
+        if (q >= 3) { N.audio.reveal(q); N.haptic('success'); const rc = cards[i].getBoundingClientRect(); N.fx.burst(rc.left + rc.width / 2, rc.top + rc.height / 2, q >= 4 ? 120 : 60); }
+        else { N.audio.tick(); N.haptic('light'); }
+      }
+    }
+    const best = list[list.length - 1];
+    if (skip && best.q >= 3) { N.audio.reveal(best.q); N.haptic('success'); }
+    ov.style.setProperty('--q', I().qual(best.q).color);
+    ov.classList.add('q' + best.q);
+    $('.co-skip', ov).hidden = true;
+    ov.classList.add('s-res');
+    const byQ = cat().qualities.map((q, i) => [q, list.filter((x) => x.q === i).length]).filter(([, k]) => k);
+    const st = inv(), left = !c.limit || (st && (st.opened[id] || 0) + n <= c.limit);
+    const cost = costOf(id, n);
+    const res = document.createElement('div');
+    res.className = 'co-gres';
+    res.innerHTML = `<div class="co-gq">${byQ.map(([q, k]) => `<span style="--q:${q.color}"><i></i>${esc(q.name)} ×${k}</span>`).join('')}</div>
+      <div class="co-acts">
+        ${left ? `<button class="btn btn-glass" data-co="again">Ещё ×${n} · ${cost ? `${I().ndn()}${cost}` : 'бесплатно'}</button>` : ''}
+        <button class="btn btn-primary" data-co="close">Забрать в инвентарь</button>
+      </div>
+      <p class="co-ghint">Нажми на вещь, чтобы рассмотреть её</p>`;
+    $('.co-stage', ov).appendChild(res);
+    ov.addEventListener('click', (e) => {
+      const g = e.target.closest('.co-g.flip');
+      if (g && ov.classList.contains('s-res')) { N.haptic('light'); I().openItem(g.dataset.u); return; }
+      const b = e.target.closest('[data-co]');
+      if (!b) return;
+      if (b.dataset.co === 'again') { close(); setTimeout(() => openMany(id), 340); }
+      else close();
+    });
+  }
+
+  function reveal(ov, x, caseId, close, slot) {
     const it = I().item(x.it), q = I().qual(x.q), c = cat().cases[caseId];
     const sl = cat().slots[it.slot];
     ov.style.setProperty('--q', q.color);
@@ -219,7 +341,7 @@
     const rows = [[cat().stats[sl.main].name, x.m, true], ...(x.subs || []).map(([st, v]) => [cat().stats[st].name, v])];
     const st = inv();
     const free = (st && st.free && st.free[caseId]) || 0;
-    const left = !c.limit || (st && (st.opened[caseId] || 0) < c.limit);
+    const left = (!c.limit || (st && (st.opened[caseId] || 0) < c.limit)) && (!c.pass || free > 0);
     $('.co-res', ov).innerHTML = `
       <div class="co-hero"><i class="co-rays"></i><div class="co-item">${N.kotek.catHtml({ ...I().wornIds(), [it.slot]: x.it })}</div></div>
       <div class="co-q">${esc(q.name)}</div>
@@ -241,7 +363,7 @@
       if (!b) return;
       const a = b.dataset.co;
       if (a === 'wear') { close(); await I().equip(it.slot, x.u); N.toast(`Надето: <b style="color:${q.color}">${esc(it.name)}</b>`, 'win'); }
-      else if (a === 'again') { close(); setTimeout(() => openCase(caseId), 340); }
+      else if (a === 'again') { close(); setTimeout(() => openCase(caseId, c.pick ? null : slot), 340); }
       else close();
     });
   }
@@ -251,9 +373,9 @@
   function mount(el) {
     root = el;
     el.innerHTML = `
-      <div class="ghead"><h1>${csTab === 'market' ? 'Рынок' : 'Кейсы'}</h1><button class="icon-btn glass" data-rules aria-label="Как это работает">${ic('info')}</button></div>
-      <div class="seg cs-seg" id="csSeg"><button data-cs="cases" class="${csTab === 'cases' ? 'on' : ''}">Кейсы</button><button data-cs="market" class="${csTab === 'market' ? 'on' : ''}">Рынок</button></div>
-      <div id="csCases"${csTab === 'market' ? ' hidden' : ''}>
+      <div class="ghead"><h1>${TITLE[csTab]}</h1><button class="icon-btn glass" data-rules aria-label="Как это работает">${ic('info')}</button></div>
+      <div class="seg cs-seg" id="csSeg">${Object.entries(SEG).map(([k, t]) => `<button data-cs="${k}" class="${csTab === k ? 'on' : ''}${k === 'pass' && N.bp && N.bp.readyCount() ? ' has-dot' : ''}">${t}${k === 'pass' ? '<i class="seg-dot"></i>' : ''}</button>`).join('')}</div>
+      <div id="csCases"${csTab !== 'cases' ? ' hidden' : ''}>
         <div id="csTop"></div>
         <h2 class="section-title">Кейсы</h2>
         <div class="cs-list" id="csList"></div>
@@ -263,6 +385,7 @@
         <div id="csInv"></div>
         <p class="footnote">Вещи, НДН коины и осколки хранятся на сервере. НДН коины нельзя купить или вывести.</p>
       </div>
+      <div id="csPass"${csTab === 'pass' ? '' : ' hidden'}></div>
       <div id="csMarket"${csTab === 'market' ? '' : ' hidden'}></div>`;
     $('#csSeg', el).addEventListener('click', (e) => {
       const b = e.target.closest('[data-cs]');
@@ -271,10 +394,14 @@
       N.haptic('light');
     });
     if (csTab === 'market' && N.market) N.market.mount($('#csMarket', el));
+    if (csTab === 'pass' && N.bp) N.bp.mount($('#csPass', el));
     el.addEventListener('click', (e) => {
       if (e.target.closest('[data-login]')) { N.account.openAuth(); return; }
       const o = e.target.closest('[data-open]');
       if (o) { if (!I().user()) N.account.openAuth(); else openCase(o.dataset.open); return; }
+      const o10 = e.target.closest('[data-open10]');
+      if (o10) { if (!I().user()) N.account.openAuth(); else openMany(o10.dataset.open10); return; }
+      if (e.target.closest('[data-to-pass]')) { setTab('pass'); N.haptic('light'); return; }
       const w = e.target.closest('[data-what]');
       if (w) { contents(w.dataset.what); return; }
       if (e.target.closest('[data-ex]')) { I().exchange(); return; }
@@ -289,6 +416,7 @@
     });
     $('[data-rules]', el).addEventListener('click', () => {
       if (csTab === 'market' && N.market) { N.market.rules(); return; }
+      if (csTab === 'pass' && N.bp) { N.bp.rules(); return; }
       N.haptic('light'); N.sheet({ html: rulesHtml(), actions: [{ label: 'Понятно', cls: 'btn-primary' }] });
     });
     off = I().onChange(render);
@@ -296,18 +424,23 @@
     render();
     if (I().user() && !inv()) I().refresh();
   }
-  function unmount() { if (off) off(); if (offBal) offBal(); off = offBal = null; root = null; if (N.market) N.market.unmount(); }
-  /** Переключатель «Кейсы | Рынок»: рынок монтируется только когда открыт. */
+  function unmount() { if (off) off(); if (offBal) offBal(); off = offBal = null; root = null; if (N.market) N.market.unmount(); if (N.bp) N.bp.unmount(); }
+  /** Переключатель «Кейсы | Пасс | Рынок»: пасс и рынок монтируются, только когда открыты. */
+  const SEG = { cases: 'Кейсы', pass: 'Пасс', market: 'Рынок' };
+  const TITLE = { cases: 'Кейсы', pass: 'Батлпасс', market: 'Рынок' };
   let csTab = 'cases';
   function setTab(t) {
     csTab = t;
     if (!root) return;
     $$('#csSeg button', root).forEach((x) => x.classList.toggle('on', x.dataset.cs === t));
-    $('.ghead h1', root).textContent = t === 'market' ? 'Рынок' : 'Кейсы';
-    $('#csCases', root).hidden = t === 'market';
+    $('.ghead h1', root).textContent = TITLE[t];
+    $('#csCases', root).hidden = t !== 'cases';
+    $('#csPass', root).hidden = t !== 'pass';
     $('#csMarket', root).hidden = t !== 'market';
     if (t === 'market' && N.market) N.market.mount($('#csMarket', root));
     else if (N.market) { N.market.unmount(); $('#csMarket', root).innerHTML = ''; }
+    if (t === 'pass' && N.bp) N.bp.mount($('#csPass', root));
+    else if (N.bp) { N.bp.unmount(); $('#csPass', root).innerHTML = ''; }
     window.scrollTo({ top: 0 });
   }
 
@@ -352,6 +485,11 @@
       const left = c.limit && st ? c.limit - (st.opened[id] || 0) : 0;
       const p = pityText(id, c);
       const afford = !st || free || st.coins >= c.price;
+      const n = many(), ten = !c.pass && c.price > 0 && (!c.limit || left >= n);
+      const cost10 = st ? costOf(id, n) : c.price * n;
+      const btn = c.pass && !free
+        ? '<button class="btn cs-open cs-pass-btn" data-to-pass>Только из батлпасса</button>'
+        : `<button class="btn cs-open${afford ? '' : ' cant'}" data-open="${id}">${free ? `${ten ? 'Бесплатно' : 'Открыть бесплатно'} · ещё ${free}` : `Открыть за ${I().ndn()}${c.price}`}</button>`;
       return `<article class="cs-card glass" style="--c1:${L.c1};--c2:${L.c2};--ac:${L.accent}">
         <button class="cs-card__art" data-what="${id}" aria-label="Что внутри: ${esc(c.name)}">${caseArt(c)}</button>
         <div class="cs-card__head">
@@ -362,8 +500,9 @@
           ${oddsHtml(c)}
           ${p ? `<p class="cs-pity">Гарант: ${p}</p>` : ''}
           <div class="cs-card__btns">
-            <button class="btn cs-open${afford ? '' : ' cant'}" data-open="${id}">${free ? `Открыть бесплатно · ещё ${free}` : `Открыть за ${I().ndn()}${c.price}`}</button>
-            <button class="btn btn-glass cs-what-btn" data-what="${id}">Что внутри</button>
+            ${btn}
+            ${ten ? `<button class="btn btn-glass cs-ten${!st || st.coins >= cost10 ? '' : ' cant'}" data-open10="${id}">×${n} · ${cost10 ? `${I().ndn()}${cost10}` : 'бесплатно'}</button>` : ''}
+            <button class="btn btn-glass cs-what-btn${ten ? ' ic-only' : ''}" data-what="${id}" aria-label="Что внутри">${ten ? ic('info') : 'Что внутри'}</button>
           </div>
         </div>
       </article>`;
@@ -468,9 +607,13 @@
       <p><b>Качество</b> вещи: ${c.qualities.map((q) => `<b style="color:${q.color}">${esc(q.name)}</b>`).join(' → ')}. Чем лучше, тем сильнее основной стат, больше подстатов и выше предел прокачки (до +${c.qualities[4].maxLvl}).</p>
       <p><b>Состояние</b> меняет основной стат: ${c.wear.map((w) => `${esc(w.name)} ${w.k > 0 ? '+' : w.k < 0 ? '−' : '±'}${Math.abs(Math.round(w.k * 100))}%`).join(', ')}.</p>
       <p><b>Гарант.</b> В «Кейсе Хинаты» Эпическая вещь или лучше выпадает не реже раза в 30 кейсов, Легендарная — раз в 80. Счётчик виден на карточке кейса.</p>
+      <p><b>×${c.openMany || 10}</b> — десять кейсов разом, шансы и гарант те же. Бесплатные открытия тратятся первыми.</p>
+      <p><b>Кейс Хината+</b> — только из батлпасса: обычных вещей нет, а окрас или одежду выбираешь сам перед открытием.</p>
       <p><b>Прокачка</b> — в карточке вещи во вкладке «Котэк»: за осколки (их дают за разбор вещей) и монеты казино. Каждые ${c.upgrade.subEvery} уровня — новый подстат или усиление старого.</p>`;
   }
 
   N.view('cases', { title: 'Кейсы', mount, unmount });
-  N.cases = { open: openCase, art: caseArt, market() { csTab = 'market'; if (location.hash !== '#/cases') location.hash = '#/cases'; else setTab('market'); } };
+  /** Открыть вкладку «Кейсы» на нужном разделе: cases, pass или market. */
+  function tab(t) { csTab = SEG[t] ? t : 'cases'; if (location.hash !== '#/cases') location.hash = '#/cases'; else setTab(csTab); }
+  N.cases = { open: openCase, openMany, art: caseArt, tab, market: () => tab('market'), pass: () => tab('pass') };
 })();

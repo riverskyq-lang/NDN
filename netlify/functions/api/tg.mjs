@@ -4,6 +4,7 @@
  *
  *   GET  /api/shop                       → { ok, bot, items, boosts, kotek }      — цены в звёздах
  *   POST /api/shop/invoice  (auth) { product } → { url, stars }                   — ссылка на счёт Telegram
+ *                                         (product: 'bp' — платная линия батлпасса текущего сезона, товар bp_<сезон>)
  *   POST /api/shop/claim    (auth) { gifts? } → { items: [{ id, p, stars, at, n?, by?, note? }] } — забрать оплаченное
  *                                         и монеты от модераторов (ровно один раз; монеты — только если gifts: 1)
  *   POST /api/tg/login      { initData }  → как /api/login | { linked: false }    — вход, если Telegram привязан
@@ -21,8 +22,9 @@
  *   ndn-meta/stars → { total, list: [{ id, at, key, name, p, stars, tg, r? }] } — последние 300 покупок для модераторов
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { grantStar, revokeStar } from './inv.mjs';
-import { ITEMS as CATALOG_ITEMS, EXRATE } from './catalog.mjs';
+import { grantStar, revokeStar, invStore } from './inv.mjs';
+import { ITEMS as CATALOG_ITEMS, EXRATE, BP } from './catalog.mjs';
+import { season } from './bp.mjs';
 import {
   store, users, meta, json, fail, body, auth, sha, userKey, mutateJSON, newSession, avatarUrl, isModKey, ROOT_MODS, logMod,
 } from './lib.mjs';
@@ -55,6 +57,11 @@ function product(id, lvl) {
   if (m && STAR_ITEMS[m[1]]) return { id, stars: STAR_ITEMS[m[1]], title: 'Эксклюзив для котэка', desc: 'Эксклюзивная вещь для котэка Хинаты в казино НДН' };
   const ex = EXRATE.offers.find((o) => o.id === id);
   if (ex) return { id, stars: ex.stars, title: `Курс обмена ×${EXRATE.mult} на ${ex.days} дней`, desc: `Каждый обмен монет казино даёт вдвое больше НДН коинов, ${ex.days} дней` };
+  const bp = /^bp_(\d+)$/.exec(id);
+  if (bp) {
+    const n = season().n;
+    return n && +bp[1] === n ? { id, stars: BP.stars, title: `Батлпасс · сезон ${n}`, desc: `Платная линия батлпасса сезона ${n} в казино НДН: кейсы, Кейс Хината+, возврат 80% в НДН коинах` } : null;
+  }
   if (id === 'kotek_lvl') {
     const stars = kotekPrice(lvl);
     return stars ? { id, stars, title: `Уровень котэка ${lvl + 1}`, desc: 'Хината сразу получает следующий уровень' } : null;
@@ -119,7 +126,11 @@ async function invoice(req) {
   if (!a) return fail('unauthorized', 401);
   if (!token()) return fail('no_bot', 503);
   const b = await body(req);
-  const id = String(b.product || '');
+  const id = b.product === 'bp' ? 'bp_' + season().n : String(b.product || '');
+  if (/^bp_/.test(id)) {
+    const inv = await invStore().get(a.key, { type: 'json' });
+    if (inv && inv.bp && inv.bp.s === season().n && inv.bp.paid) return fail('bp_paid', 400);
+  }
   // уровень котэка: из облачного сохранения плюс ещё не забранные покупки уровней
   const doc = await purchases().get(a.key, { type: 'json' });
   const queued = ((doc && doc.list) || []).filter((x) => x.p === 'kotek_lvl' && !x.c && !x.r).length;
@@ -195,7 +206,7 @@ async function tgUnlink(req) {
 /* ---------- webhook: оплаты и команды бота ---------- */
 const TEXTS = {
   start: 'Привет! Это бот чата «Не для нью».\n\nЗдесь хаб, лор и казино НДН. Жми «Открыть НДН» ниже.',
-  terms: 'Условия покупок за звёзды\n\n• За звёзды покупаются бонусы для шуточного казино НДН: мультитап в тапалке на время, уровни и эксклюзивные вещи котэка Хинаты.\n• Монеты казино ненастоящие: их нельзя вывести или обменять на деньги.\n• Покупка зачисляется на аккаунт сайта, с которого её сделали.\n• Если покупка не пришла — звёзды вернём (см. /paysupport).',
+  terms: 'Условия покупок за звёзды\n\n• За звёзды покупаются бонусы для шуточного казино НДН: мультитап в тапалке на время, уровни и эксклюзивные вещи котэка Хинаты, курс обмена ×2 и батлпасс.\n• Монеты казино ненастоящие: их нельзя вывести или обменять на деньги.\n• Покупка зачисляется на аккаунт сайта, с которого её сделали.\n• Если покупка не пришла — звёзды вернём (см. /paysupport).',
   paysupport: 'Помощь с оплатой\n\nОплатил, а покупка не пришла? Открой казино заново — оплаченное подтягивается при входе в аккаунт.\n\nНе помогло — напиши модераторам в чате НДН (riverskyq или vitaincc): время оплаты и что покупал. Проверим и вернём звёзды.\n\nВажно: поддержка Telegram и поддержка бота не помогают с покупками в этом боте — только мы.',
   support: 'Поддержка\n\nВопросы по сайту, казино и покупкам — модераторам в чате НДН: riverskyq или vitaincc.\nС оплатой — /paysupport, условия — /terms.',
 };
@@ -211,6 +222,12 @@ async function checkOrder(q) {
     const queued = ((doc && doc.list) || []).filter((x) => x.p === 'kotek_lvl' && !x.c && !x.r).length;
     const lvl = Math.floor(+(user.save && user.save.kotek && user.save.kotek.lvl) || 1) + queued;
     if (lvl >= 100) return 'Хината уже на максимальном уровне';
+    return null;
+  }
+  if (/^bp_\d+$/.test(id)) {
+    if (!product(id, 1)) return 'Этот сезон батлпасса уже закончился';
+    const inv = await invStore().get(key, { type: 'json' });
+    if (inv && inv.bp && inv.bp.s === season().n && inv.bp.paid) return 'Батлпасс этого сезона уже куплен';
     return null;
   }
   return product(id, 1) ? null : 'Такого товара больше нет';

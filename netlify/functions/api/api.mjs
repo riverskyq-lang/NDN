@@ -23,6 +23,7 @@ import { roomsHandler } from './rooms.mjs';
 import { socialHandler, nameLock, clearNameLock, socialStats } from './social.mjs';
 import { tgHandler, shopState } from './tg.mjs';
 import { marketHandler } from './market.mjs';
+import { bpHandler } from './bp.mjs';
 import { invHandler } from './inv.mjs';
 
 const NAME_RE = /^[A-Za-zА-Яа-яЁё0-9_.-]{3,20}$/;
@@ -222,6 +223,7 @@ export default async (req, context) => {
     if (route === 'shop' || route.startsWith('shop/') || route.startsWith('tg/')) return await tgHandler(req, route);
     if (route === 'inv' || route.startsWith('inv/')) return await invHandler(req, route);
     if (route === 'market' || route.startsWith('market/')) return await marketHandler(req, route);
+    if (route === 'bp' || route.startsWith('bp/')) return await bpHandler(req, route);
     const social = await socialHandler(req, route, context);
     if (social) return social;
     return fail('not_found', 404);

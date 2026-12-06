@@ -112,6 +112,9 @@
         // курс обмена ×2: срок продлевает сервер (inv.mjs), здесь только показываем
         const ex = /^ex2_(\d+)$/.exec(it.p);
         if (ex) { got.push(`курс обмена ×2 на ${ex[1]} дней`); continue; }
+        // батлпасс: платную линию открывает сервер (bp.mjs)
+        const bp = /^bp_(\d+)$/.exec(it.p);
+        if (bp) { got.push(`платный батлпасс, сезон ${bp[1]}`); continue; }
         // вещи за звёзды сервер сам кладёт в инвентарь (Легендарными) и сразу надевает
         m = /^item_([a-z]+)$/.exec(it.p);
         if (m && N.inv && N.inv.item(m[1])) got.push(N.inv.item(m[1]).name);
@@ -120,7 +123,7 @@
       if (sum) N.addCoins(sum);
       N.save(true);
       N.account.syncNow();
-      if (N.inv && items.some((x) => /^(item_|ex2_)/.test(x.p))) N.inv.refresh();
+      if (N.inv && items.some((x) => /^(item_|ex2_|bp_)/.test(x.p))) N.inv.refresh();
       N.audio.big(); N.haptic('success');
       N.fx.burst(innerWidth / 2, innerHeight * 0.4, 120);
       const giftLines = gifts.map((g) => `<p class="center"><b>+${N.fmt(g.n)}</b> монет от <b>${esc(g.by || 'модератора')}</b>${g.note ? `<br><span class="muted">«${esc(g.note)}»</span>` : ''}</p>`).join('');
@@ -182,5 +185,5 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && N.account.user) setTimeout(claim, 1200); });
   setTimeout(load, 2000);
 
-  N.stars = { buy, claim, load, boostMult, boostLeft, boostText, openBoosts, itemPrice };
+  N.stars = { buy, claim, load, boostMult, boostLeft, boostText, openBoosts, itemPrice, addBoost };
 })();

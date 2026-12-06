@@ -22,6 +22,7 @@
   /** Начислить монеты за очки; возвращает, сколько монет дали (0 — если дневной потолок выбран). */
   function award(game, points) {
     if (!(points > 0)) return 0;
+    if (N.bp) N.bp.track('mini', points);          // задание батлпасса «набери очки в мини-играх»
     const m = day();
     const room = Math.max(0, cap() - m.got);
     const raw = points * perPoint(game) + (m.frac || 0);

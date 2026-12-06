@@ -121,6 +121,7 @@
     const i = pickSeg();
     pendingPrize = SEG[i].v;
     B.wheelReady = Date.now() + WHEEL_CD;
+    if (N.bp) N.bp.track('wheel');
     const base = Math.ceil(B.wheelRot / 360) * 360;
     const target = base + 360 * 6 + ((360 - i * STEP) % 360) + (N.rnd() - 0.5) * STEP * 0.6;
     B.wheelRot = target;

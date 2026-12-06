@@ -137,6 +137,7 @@
     const g = G();
     g.score += gained;
     if (g.score > (g.best || 0)) g.best = g.score;
+    if (merged.size && N.bp) N.bp.record('tile', Math.max(...[...merged].map((t) => t.v)));
     const coins = gained ? N.mini.award('g2048', gained) : 0;
     g.earned = (g.earned || 0) + coins;
     render();

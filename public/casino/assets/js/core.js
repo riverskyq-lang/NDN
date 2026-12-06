@@ -99,6 +99,7 @@
       ach: {},                                  // достижения: { id: когда получено }
       track: { winStreak: 0, loseStreak: 0, turbo: 0, flags: {}, fedDay: '', fedStreak: 0 }, // счётчики для достижений
       boost: { m: 1, until: 0, queue: [] },     // мультитап за звёзды: множитель, до какого времени, очередь
+      bp: { d: '', base: null, c: {} },         // батлпасс: день, общие счётчики на его начало, свои счётчики дня (bp.js)
     };
   }
   function merge(base, src) {
