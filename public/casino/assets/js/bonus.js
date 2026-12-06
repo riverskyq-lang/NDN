@@ -67,7 +67,7 @@
         <div class="wheel-box">
           <div class="wheel-pin"></div>
           <div class="wheel" id="wWheel">${wheelSVG(B.wheelRot)}</div>
-          <div class="wheel-hub glass"><img src="assets/img/logo.png" alt=""></div>
+          <div class="wheel-hub glass"><img src="assets/img/logo.webp" alt="" decoding="async"></div>
         </div>
         <button class="btn btn-amber block btn-col" id="wBtn"></button>
       </div>

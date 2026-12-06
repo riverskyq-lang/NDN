@@ -89,7 +89,7 @@ input,textarea{font:inherit;color:inherit}
 .logo-glass{display:block;position:relative;width:100%;margin:0 auto;aspect-ratio:900/429;
   filter:drop-shadow(0 16px 28px rgba(0,0,0,.65)) drop-shadow(0 0 34px rgba(227,18,44,.22))}
 .logo-glass__fill,.logo-glass__sheen{display:block;position:absolute;inset:0;
-  -webkit-mask:url(img/lore-logo.png) center/contain no-repeat;mask:url(img/lore-logo.png) center/contain no-repeat}
+  -webkit-mask:url(img/lore-logo.webp) center/contain no-repeat;mask:url(img/lore-logo.webp) center/contain no-repeat}
 .logo-glass__fill{background:linear-gradient(168deg,#fff 0%,rgba(255,250,246,.9) 38%,rgba(255,255,255,.74) 62%,rgba(255,246,236,.92) 100%)}
 .logo-glass__sheen{
   background:linear-gradient(112deg,transparent 0 38%,rgba(255,255,255,.95) 46%,rgba(255,226,170,.75) 49%,transparent 58% 100%);

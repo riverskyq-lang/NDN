@@ -358,9 +358,24 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   await call('POST', 'tg/refund', { id: 'ch5' }, A);   // возврат забирает вещь
   ia = (await call('GET', 'inv', null, A)).data.inv;
   assert.equal(ia.items.filter((x) => x.it === 'nenew').length, 0); assert.equal(ia.eq.body, null);
+  // курс обмена ×2 за звёзды: 4 НДН коина за обмен вместо 2, возврат звёзд снимает срок
+  assert.equal((await call('POST', 'shop/invoice', { product: 'ex2_7' }, A)).data.title, 'Курс обмена ×2 на 7 дней');
+  assert.deepEqual((await call('GET', 'shop')).data.ex.map((x) => [x.id, x.stars]), [['ex2_7', 50], ['ex2_30', 150]]);
+  let ex = await call('POST', 'inv/exchange', null, A); assert.equal(ex.data.got, 2); assert.equal(ex.data.inv.ex2, 0);
+  await pay('ch6', 'ex2_7', 50);
+  assert.deepEqual((await call('POST', 'shop/claim', null, A)).data.items.map((x) => x.p), ['ex2_7']);
+  ex = await call('POST', 'inv/exchange', null, A); assert.equal(ex.data.got, 4);
+  const until = ex.data.inv.ex2; assert.ok(Math.abs(until - (Date.now() + 7 * 864e5)) < 60e3);
+  await pay('ch7', 'ex2_30', 150);
+  await call('POST', 'shop/claim', null, A);
+  ia = (await call('GET', 'inv', null, A)).data.inv; assert.ok(Math.abs(ia.ex2 - (until + 30 * 864e5)) < 60e3);   // сроки складываются
+  await call('POST', 'tg/refund', { id: 'ch7' }, A);
+  ia = (await call('GET', 'inv', null, A)).data.inv; assert.ok(Math.abs(ia.ex2 - until) < 60e3);
+  await call('POST', 'tg/refund', { id: 'ch6' }, A);
+  ex = await call('POST', 'inv/exchange', null, A); assert.equal(ex.data.got, 2); assert.equal(ex.data.inv.ex2, 0);
   globalThis.fetch = realFetch;
   delete process.env.TG_BOT_TOKEN;
-  log('telegram: initData, link/login, invoices, webhook, claim once, refund');
+  log('telegram: initData, link/login, invoices, webhook, claim once, refund, exchange rate ×2');
 }
 
 // ---------- инвентарь Хинаты, кейсы, НДН коины ----------
@@ -518,6 +533,96 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   assert.equal((await call('POST', 'admin/restore', { key }, A)).status, 200);
   assert.equal((await invStore().get(key, { type: 'json' })).items.length, dm.data.inv.items.length);
   log('inventory: start, legacy, earn limits, exchange, sync, cases, pity, equip, dismantle, upgrade, reroll, mod-buy, outfit, trash');
+}
+
+// ---------- рынок ----------
+{
+  const { invStore } = await import('../netlify/functions/api/inv.mjs');
+  const { userKey, users } = await import('../netlify/functions/api/lib.mjs');
+  const { store } = await import('../netlify/functions/api/lib.mjs');
+  const C = await import('../netlify/functions/api/catalog.mjs');
+  const reg = async (name, lvl) => (await call('POST', 'register', { username: name, password: 'secret1', save: { balance: 1, kotek: { lvl } } })).data.token;
+  let S1 = await reg('seller1', 15), B1 = await reg('buyer1', 20), B2 = await reg('buyer2', 12), LOW = await reg('lowlvl', 9);
+  const old = async (name, days) => { const k = userKey(name); await users().setJSON(k, { ...(await users().get(k, { type: 'json' })), createdAt: Date.now() - days * 864e5 }); };
+  const setInv = async (name, patch) => { const k = userKey(name); await invStore().setJSON(k, { ...(await invStore().get(k, { type: 'json' })), ...patch }); };
+  for (const t of [S1, B1, B2, LOW]) await call('GET', 'inv', null, t);
+  // вещи продавцу: две обычные из кейса, одна награда (не продаётся)
+  const mk = (u, it, q, extra = {}) => ({ u, it, q, w: 2, lvl: 3, subs: [['tap', 4.5, 1]], spent: 10, at: Date.now(), src: 'case', ...extra });
+  await setInv('seller1', { items: [mk('s1', 'ginger', 3), mk('s2', 'scarf', 1), mk('s3', 'parchment', 2, { src: 'ach' })], eq: { skin: null, body: null }, seq: 10 });
+  await setInv('buyer1', { coins: 1000 }); await setInv('buyer2', { coins: 1000 });
+  // доступ: свежий аккаунт и котэк ниже 10-го уровня
+  let r = await call('POST', 'market/sell', { u: 's1', price: 100 }, S1);
+  assert.equal(r.data.error, 'market_age'); assert.equal(r.data.days, 7);
+  for (const n of ['seller1', 'buyer1', 'buyer2', 'lowlvl']) await old(n, 8);
+  // сессия помнит дату создания аккаунта — входим заново
+  const relog = async (name) => (await call('POST', 'login', { username: name, password: 'secret1' })).data.token;
+  [S1, B1, B2, LOW] = [await relog('seller1'), await relog('buyer1'), await relog('buyer2'), await relog('lowlvl')];
+  assert.equal((await call('POST', 'market/sell', { u: 's1', price: 100 }, LOW)).data.error, 'market_lvl');
+  // что нельзя выставить
+  assert.equal((await call('POST', 'market/sell', { u: 's3', price: 100 }, S1)).data.error, 'bound');
+  for (const price of [0, -1, 'x', C.MARKET.maxPrice + 1]) assert.equal((await call('POST', 'market/sell', { u: 's1', price }, S1)).data.error, 'bad_price');
+  await call('POST', 'inv/equip', { slot: 'body', u: 's2' }, S1);
+  assert.equal((await call('POST', 'market/sell', { u: 's2', price: 30 }, S1)).data.error, 'equipped');
+  await call('POST', 'inv/equip', { slot: 'body', u: null }, S1);
+  // выставили: вещь заперта
+  r = await call('POST', 'market/sell', { u: 's1', price: 200 }, S1);
+  assert.equal(r.status, 200, JSON.stringify(r.data)); const lot1 = r.data.lot.id;
+  assert.equal(r.data.inv.items.find((x) => x.u === 's1').listed, lot1);
+  assert.equal((await call('POST', 'market/sell', { u: 's1', price: 300 }, S1)).data.error, 'listed');
+  for (const [route, b] of [['inv/equip', { slot: 'skin', u: 's1' }], ['inv/upgrade', { u: 's1' }], ['inv/dismantle', { u: 's1' }], ['inv/reroll', { u: 's1', i: 0 }]]) {
+    assert.equal((await call('POST', route, b, S1)).data.error, 'listed', route);
+  }
+  await call('POST', 'inv/lock', { u: 's2' }, S1);
+  assert.equal((await call('POST', 'inv/dismantle', { maxQ: 4 }, S1)).data.inv.items.some((x) => x.u === 's1'), true);   // «разобрать разом» лот не трогает
+  await call('POST', 'inv/lock', { u: 's2' }, S1);
+  // рынок видят все
+  let mk1 = (await call('GET', 'market')).data;
+  assert.equal(mk1.list.length, 1); assert.equal(mk1.list[0].n, 'seller1'); assert.equal(mk1.list[0].item.it, 'ginger'); assert.ok(mk1.list[0].item.m > 0);
+  assert.equal(mk1.rules.fee, 0.1);
+  assert.equal((await call('POST', 'market/buy', { id: lot1 }, S1)).data.error, 'own_lot');
+  // двое покупают одновременно — вещь достаётся одному, второму монеты возвращаются
+  const [p1, p2] = await Promise.all([call('POST', 'market/buy', { id: lot1 }, B1), call('POST', 'market/buy', { id: lot1 }, B2)]);
+  const win = p1.status === 200 ? p1 : p2, lose = p1.status === 200 ? p2 : p1, WT = p1.status === 200 ? B1 : B2, LT = p1.status === 200 ? B2 : B1;
+  assert.equal(win.status, 200, JSON.stringify(win.data)); assert.equal(lose.data.error, 'gone');
+  assert.equal(win.data.item.it, 'ginger'); assert.equal(win.data.item.q, 3); assert.equal(win.data.item.lvl, 3); assert.equal(win.data.item.src, 'market');
+  assert.deepEqual(win.data.item.subs, [['tap', 4.5, 1]]);
+  assert.equal(win.data.inv.coins, 800); assert.equal(win.data.inv.day.buys, 1);
+  const lv = (await call('GET', 'inv', null, LT)).data.inv; assert.equal(lv.coins, 1000); assert.equal(lv.held, 0); assert.equal(lv.day.buys, 0);
+  // продавец получил 90% (комиссия 10% сгорела), вещь у него пропала
+  let sv = (await call('GET', 'inv', null, S1)).data.inv;
+  assert.equal(sv.coins, C.EARN.start + 180); assert.ok(!sv.items.some((x) => x.u === 's1'));
+  assert.deepEqual(sv.sales.map((x) => [x.it, x.price, x.got]), [['ginger', 200, 180]]);
+  mk1 = (await call('GET', 'market')).data; assert.equal(mk1.list.length, 0); assert.deepEqual(mk1.avg['ginger:3'], [200, 1]);
+  const md = await store('ndn-market').get('all', { type: 'json' }); assert.equal(md.done.length, 0);   // сделка закрыта с обеих сторон
+  // снять с продажи
+  r = await call('POST', 'market/sell', { u: 's2', price: 50 }, S1); const lot2 = r.data.lot.id;
+  r = await call('POST', 'market/cancel', { id: lot2 }, S1); assert.equal(r.status, 200);
+  assert.ok(!r.data.inv.items.find((x) => x.u === 's2').listed);
+  assert.equal((await call('POST', 'market/buy', { id: lot2 }, WT)).data.error, 'gone');
+  // не хватает монет
+  r = await call('POST', 'market/sell', { u: 's2', price: 5000 }, S1); const lot3 = r.data.lot.id;
+  r = await call('POST', 'market/buy', { id: lot3 }, WT); assert.equal(r.data.error, 'no_coins'); assert.equal(r.data.need, 4200);
+  // истёкший лот возвращается владельцу
+  await store('ndn-market').setJSON('all', { ...(await store('ndn-market').get('all', { type: 'json' })), list: md.list.concat((await store('ndn-market').get('all', { type: 'json' })).list.map((x) => ({ ...x, exp: Date.now() - 1 }))) });
+  await setInv('seller1', { items: (await invStore().get(userKey('seller1'), { type: 'json' })).items.map((x) => (x.listed ? { ...x, listedAt: Date.now() - 120e3 } : x)) });
+  r = await call('GET', 'inv', null, S1); assert.equal(r.data.returned, 1); assert.ok(!r.data.inv.items.find((x) => x.u === 's2').listed);
+  // оборванная покупка: монеты отложены, а сделки нет — через минуту возвращаются
+  await setInv('buyer1', { holds: [{ id: 'mlost', price: 70, at: Date.now() - 120e3 }], coins: 10 });
+  assert.equal((await call('GET', 'inv', null, B1)).data.inv.coins, 80);
+  // лимит лотов и покупок в день
+  await setInv('seller1', { items: Array.from({ length: 12 }, (_, i) => mk('z' + i, 'tabby', 0)), seq: 100 });
+  for (let i = 0; i < C.MARKET.maxMine; i++) assert.equal((await call('POST', 'market/sell', { u: 'z' + i, price: 1 }, S1)).status, 200);
+  assert.equal((await call('POST', 'market/sell', { u: 'z10', price: 1 }, S1)).data.error, 'market_mine');
+  await setInv('buyer2', { coins: 1000, day: null });
+  const lots = (await call('GET', 'market')).data.list.map((x) => x.id);
+  for (let i = 0; i < C.MARKET.buysPerDay; i++) assert.equal((await call('POST', 'market/buy', { id: lots[i] }, B2)).status, 200);
+  await call('POST', 'market/sell', { u: 'z10', price: 1 }, S1);
+  const last = (await call('GET', 'market')).data.list[0].id;
+  assert.equal((await call('POST', 'market/buy', { id: last }, B2)).data.error, 'buy_limit');
+  // удалённый продавец: его лоты пропадают с рынка
+  assert.equal((await call('POST', 'admin/delete-user', { name: 'seller1' }, A)).status, 200);
+  assert.equal((await call('GET', 'market')).data.list.length, 0);
+  log('market: access, bound/equipped/locked items, one buyer wins, fee burns, cancel, expiry, broken buys, limits, deleted seller');
 }
 
 log('ALL API TESTS PASSED');

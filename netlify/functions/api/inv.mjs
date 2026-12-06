@@ -21,15 +21,19 @@
  * ndn-inv: ключ аккаунта → {
  *   v, coins, shards, seq, items: [{ u, it, q, w, lvl, subs: [[стат, значение, сколько раз выпадал]], spent?, at, src, lock? }], eq: { skin, body },
  *   free: { кейс: штук }, opened: { кейс: всего }, pity: { кейс: { качество: открыто без него } }, gtd: { кейс: true },
- *   day: { d, feed, toy, taps, tapGot, ex }, login: { d, streak }, paid: { lvl, ach: [id] }, star: [id покупки]
+ *   day: { d, feed, toy, taps, tapGot, ex, buys }, login: { d, streak }, paid: { lvl, ach: [id] }, star: [id покупки],
+ *   exUntil?: до какого времени курс обмена ×2, exBuys?: [{ id покупки, days }],
+ *   holds?: [{ id лота, price, at }] — НДН коины, отложенные на покупку с рынка (market.mjs)
  * }
+ * У вещи на рынке есть listed (id лота) и listedAt: её нельзя надеть, прокачать, перековать и разобрать.
  */
 import { randomInt } from 'node:crypto';
 import { store, json, fail, body, auth, mutateJSON, ApiError, isModKey, logMod } from './lib.mjs';
 import {
   CATALOG, VERSION, QUALITIES, WEAR, STATS, SLOTS, ITEMS, ITEM, CASES, EARN, INV_MAX, MAX_SUBS, DAY_TZ, UPGRADE, MOD_STAR_RATE,
-  poolOf, mainValue, upCost,
+  EXRATE, poolOf, mainValue, upCost,
 } from './catalog.mjs';
+import { settle } from './market.mjs';
 
 export const invStore = () => store('ndn-inv');
 const purchases = () => store('ndn-purchases');
@@ -85,9 +89,9 @@ const today = (t = Date.now()) => {
   return `${p.year}-${p.month}-${p.day}`;
 };
 const yesterday = () => today(Date.now() - 864e5);
-function freshDay(doc) {
+export function freshDay(doc) {
   const d = today();
-  if (!doc.day || doc.day.d !== d) doc.day = { d, feed: 0, toy: 0, taps: 0, tapGot: 0, ex: 0 };
+  if (!doc.day || doc.day.d !== d) doc.day = { d, feed: 0, toy: 0, taps: 0, tapGot: 0, ex: 0, buys: 0 };
   return doc.day;
 }
 
@@ -127,7 +131,7 @@ function addStar(doc, x) {
 }
 
 /** Документ инвентаря; создаётся при первом обращении. */
-async function loadDoc(a) {
+export async function loadDoc(a) {
   const st = invStore();
   let doc = await st.get(a.key, { type: 'json' });
   if (doc) return doc;
@@ -136,7 +140,7 @@ async function loadDoc(a) {
   return res.modified ? fresh : await st.get(a.key, { type: 'json' });
 }
 /** Изменить инвентарь: fn(doc) меняет документ на месте и может вернуть данные для ответа. */
-async function change(a, fn) {
+export async function change(a, fn) {
   await loadDoc(a);
   let out;
   const doc = await mutateJSON(invStore(), a.key, (cur) => {
@@ -148,14 +152,17 @@ async function change(a, fn) {
 }
 
 /** Вещь для сайта: основной стат посчитан по каталогу, у подстатов всегда есть счётчик выпадений. */
-const out = (x) => ({ ...x, subs: (x.subs || []).map(([st, v, n]) => [st, v, n || 1]), m: mainValue(x) });
+export const out = (x) => ({ ...x, subs: (x.subs || []).map(([st, v, n]) => [st, v, n || 1]), m: mainValue(x) });
 /** Что видит сайт: основной стат у каждой вещи посчитан здесь, по каталогу. */
-function view(doc) {
-  const day = doc.day && doc.day.d === today() ? doc.day : { feed: 0, toy: 0, taps: 0, tapGot: 0, ex: 0 };
+export function view(doc) {
+  const day = doc.day && doc.day.d === today() ? doc.day : { feed: 0, toy: 0, taps: 0, tapGot: 0, ex: 0, buys: 0 };
   return {
     cv: VERSION, coins: doc.coins, shards: doc.shards || 0, eq: doc.eq, free: doc.free || {}, opened: doc.opened || {}, pity: doc.pity || {},
     items: doc.items.map(out),
-    day: { feed: day.feed, toy: day.toy, taps: day.taps, tapGot: day.tapGot, ex: day.ex },
+    day: { feed: day.feed, toy: day.toy, taps: day.taps, tapGot: day.tapGot, ex: day.ex, buys: day.buys || 0 },
+    ex2: doc.exUntil && doc.exUntil > Date.now() ? doc.exUntil : 0,
+    held: (doc.holds || []).reduce((t, h) => t + h.price, 0),
+    sales: doc.sales || [],
     login: { today: doc.login && doc.login.d === today(), streak: (doc.login && doc.login.streak) || 0 },
   };
 }
@@ -209,6 +216,7 @@ async function equip(a, b) {
     if (u) {
       const inst = d.items.find((x) => x.u === u);
       if (!inst || ITEM[inst.it].slot !== slot) throw new ApiError('no_item', 404);
+      if (inst.listed) throw new ApiError('listed', 400);
     }
     d.eq[slot] = u;
   });
@@ -257,15 +265,17 @@ async function earn(a, b) {
 /** Обмен монет казино: сервер считает лимит и цену, монеты казино списывает сайт (они хранятся в его сохранении). */
 async function exchange(a) {
   const e = EARN.exchange;
-  const [doc, price] = await change(a, (d) => {
+  const [doc, res] = await change(a, (d) => {
     const day = freshDay(d);
     if (day.ex >= e.perDay) throw new ApiError('exchange_limit', 400);
     const p = e.base * e.mult ** day.ex;
     day.ex++;
-    d.coins += e.each;
-    return p;
+    // курс ×2 за звёзды: НДН коинов вдвое больше, цена и лимит те же
+    const got = e.each * ((d.exUntil || 0) > Date.now() ? EXRATE.mult : 1);
+    d.coins += got;
+    return { price: p, got };
   });
-  return json({ got: e.each, price, inv: view(doc) });
+  return json({ got: res.got, price: res.price, inv: view(doc) });
 }
 
 /** Награды по облачному сохранению: НДН коины за уровни котэка и достижения, вещи за достижения. */
@@ -300,9 +310,10 @@ async function sync(a) {
 }
 
 /* ---------- прокачка, разбор, перековка ---------- */
-const findItem = (d, u) => {
+const findItem = (d, u, listedOk = false) => {
   const inst = d.items.find((x) => x.u === String(u || ''));
   if (!inst) throw new ApiError('no_item', 404);
+  if (inst.listed && !listedOk) throw new ApiError('listed', 400);   // лот на рынке: сначала снять с продажи
   return inst;
 };
 async function upgrade(a, b) {
@@ -345,7 +356,7 @@ async function dismantle(a, b) {
       const maxQ = Math.floor(+b.maxQ);
       if (!(maxQ >= 0 && maxQ < QUALITIES.length)) throw new ApiError('bad_q', 400);
       // разом — только свободные: не надетые, без замка и не те, что не продаются (эксклюзивы и награды)
-      list = d.items.filter((x) => x.q <= maxQ && !x.lock && !worn.has(x.u) && !(ITEM[x.it] && ITEM[x.it].bound));
+      list = d.items.filter((x) => x.q <= maxQ && !x.lock && !x.listed && !worn.has(x.u) && !(ITEM[x.it] && ITEM[x.it].bound));
     }
     const ids = new Set(list.map((x) => x.u));
     const shards = list.reduce((s, x) => s + dismantleValue(x), 0);
@@ -404,12 +415,21 @@ export function outfitOf(doc) {
 /* ---------- для других модулей ---------- */
 /** Выдать вещи за звёзды по только что забранным покупкам (tg.mjs → claim). */
 export async function grantStar(a, list) {
-  if (!list.some((x) => /^item_/.test(x.p || ''))) return [];
+  if (!list.some((x) => /^(item_|ex2_)/.test(x.p || ''))) return [];
   const doc0 = await loadDoc(a);
   if (!doc0) return [];
   const [, got] = await change(a, (d) => {
     const res = [];
     for (const x of list) {
+      const offer = EXRATE.offers.find((o) => o.id === x.p);
+      if (offer) {                                   // курс ×2: продлеваем срок, один раз на покупку
+        if ((d.star || []).includes(x.id)) continue;
+        d.exUntil = Math.max(Date.now(), d.exUntil || 0) + offer.days * 864e5;
+        d.exBuys = [...(d.exBuys || []), { id: x.id, days: offer.days }];
+        d.star = [...(d.star || []), x.id];
+        continue;
+      }
+      if (!/^item_/.test(x.p || '')) continue;
       // вещь могла уже появиться при создании инвентаря — тогда только надеваем
       const inst = addStar(d, { ...x, c: x.c || Date.now() }) || d.items.find((i) => i.src === 'star:' + x.id);
       if (inst) { res.push(inst); d.eq[ITEM[inst.it].slot] = inst.u; }   // купленное за звёзды сразу надеваем
@@ -418,9 +438,16 @@ export async function grantStar(a, list) {
   });
   return got;
 }
-/** Возврат звёзд: вещь из этой покупки забирается. */
+/** Возврат звёзд: вещь из этой покупки забирается, курс ×2 укорачивается на купленный срок. */
 export async function revokeStar(key, purchaseId) {
   await mutateJSON(invStore(), key, (d) => {
+    const ex = (d.exBuys || []).find((x) => x.id === purchaseId);
+    if (ex) {
+      const next = structuredClone(d);
+      next.exUntil = Math.max(Date.now(), (next.exUntil || 0) - ex.days * 864e5);
+      next.exBuys = next.exBuys.filter((x) => x.id !== purchaseId);
+      return next;
+    }
     const inst = d.items.find((x) => x.src === 'star:' + purchaseId);
     if (!inst) return undefined;
     const next = structuredClone(d);
@@ -440,7 +467,12 @@ export async function invHandler(req, route) {
   }
   const a = await auth(req);
   if (!a) return fail('unauthorized', 401);
-  if (route === 'inv' && m === 'GET') return json({ inv: view(await loadDoc(a)) });
+  if (route === 'inv' && m === 'GET') {
+    // заодно рассчитываемся по рынку: проданное — монеты, купленное — вещи, истёкшие лоты — назад в инвентарь
+    const doc = await loadDoc(a);
+    const s = await settle(a, doc);
+    return json({ inv: view(s.doc || doc), sold: s.sold, returned: s.returned, got: s.got });
+  }
   if (m !== 'POST') return fail('not_found', 404);
   const b = await body(req);
   if (route === 'inv/open') return openCase(a, String(b.case || ''));

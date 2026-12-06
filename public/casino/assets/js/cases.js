@@ -150,6 +150,7 @@
       return;
     }
     const win = r.item;
+    N.kotek.warm([win.it], true);   // пока крутится лента, большая картинка выпавшей вещи уже скачается
 
     // коробка раскрывается
     ov.classList.remove('shake');
@@ -250,15 +251,26 @@
   function mount(el) {
     root = el;
     el.innerHTML = `
-      <div class="ghead"><h1>Кейсы</h1><button class="icon-btn glass" data-rules aria-label="Как это работает">${ic('info')}</button></div>
-      <div id="csTop"></div>
-      <h2 class="section-title">Кейсы</h2>
-      <div class="cs-list" id="csList"></div>
-      <h2 class="section-title">Обмен монет</h2>
-      <div id="csEx"></div>
-      <div id="csStar"></div>
-      <div id="csInv"></div>
-      <p class="footnote">Вещи, НДН коины и осколки хранятся на сервере. НДН коины нельзя купить или вывести.</p>`;
+      <div class="ghead"><h1>${csTab === 'market' ? 'Рынок' : 'Кейсы'}</h1><button class="icon-btn glass" data-rules aria-label="Как это работает">${ic('info')}</button></div>
+      <div class="seg cs-seg" id="csSeg"><button data-cs="cases" class="${csTab === 'cases' ? 'on' : ''}">Кейсы</button><button data-cs="market" class="${csTab === 'market' ? 'on' : ''}">Рынок</button></div>
+      <div id="csCases"${csTab === 'market' ? ' hidden' : ''}>
+        <div id="csTop"></div>
+        <h2 class="section-title">Кейсы</h2>
+        <div class="cs-list" id="csList"></div>
+        <h2 class="section-title">Обмен монет</h2>
+        <div id="csEx"></div>
+        <div id="csStar"></div>
+        <div id="csInv"></div>
+        <p class="footnote">Вещи, НДН коины и осколки хранятся на сервере. НДН коины нельзя купить или вывести.</p>
+      </div>
+      <div id="csMarket"${csTab === 'market' ? '' : ' hidden'}></div>`;
+    $('#csSeg', el).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cs]');
+      if (!b || b.dataset.cs === csTab) return;
+      setTab(b.dataset.cs);
+      N.haptic('light');
+    });
+    if (csTab === 'market' && N.market) N.market.mount($('#csMarket', el));
     el.addEventListener('click', (e) => {
       if (e.target.closest('[data-login]')) { N.account.openAuth(); return; }
       const o = e.target.closest('[data-open]');
@@ -266,6 +278,8 @@
       const w = e.target.closest('[data-what]');
       if (w) { contents(w.dataset.what); return; }
       if (e.target.closest('[data-ex]')) { I().exchange(); return; }
+      const x2 = e.target.closest('[data-x2]');
+      if (x2) { if (N.stars) N.stars.buy(x2.dataset.x2); return; }
       const mb = e.target.closest('[data-mod-buy]');
       if (mb) { modBuy(mb.dataset.modBuy); return; }
       const sb = e.target.closest('[data-star-buy]');
@@ -273,18 +287,35 @@
       const sp = e.target.closest('[data-star]');
       if (sp) starPreview(sp.dataset.star);
     });
-    $('[data-rules]', el).addEventListener('click', () => { N.haptic('light'); N.sheet({ html: rulesHtml(), actions: [{ label: 'Понятно', cls: 'btn-primary' }] }); });
+    $('[data-rules]', el).addEventListener('click', () => {
+      if (csTab === 'market' && N.market) { N.market.rules(); return; }
+      N.haptic('light'); N.sheet({ html: rulesHtml(), actions: [{ label: 'Понятно', cls: 'btn-primary' }] });
+    });
     off = I().onChange(render);
     offBal = N.onBalance(() => { if (root) renderEx(); });
     render();
     if (I().user() && !inv()) I().refresh();
   }
-  function unmount() { if (off) off(); if (offBal) offBal(); off = offBal = null; root = null; }
+  function unmount() { if (off) off(); if (offBal) offBal(); off = offBal = null; root = null; if (N.market) N.market.unmount(); }
+  /** Переключатель «Кейсы | Рынок»: рынок монтируется только когда открыт. */
+  let csTab = 'cases';
+  function setTab(t) {
+    csTab = t;
+    if (!root) return;
+    $$('#csSeg button', root).forEach((x) => x.classList.toggle('on', x.dataset.cs === t));
+    $('.ghead h1', root).textContent = t === 'market' ? 'Рынок' : 'Кейсы';
+    $('#csCases', root).hidden = t === 'market';
+    $('#csMarket', root).hidden = t !== 'market';
+    if (t === 'market' && N.market) N.market.mount($('#csMarket', root));
+    else if (N.market) { N.market.unmount(); $('#csMarket', root).innerHTML = ''; }
+    window.scrollTo({ top: 0 });
+  }
 
   function render() {
     if (!root) return;
     if (!cat()) { $('#csTop', root).innerHTML = '<p class="iv-none">Загружаю…</p>'; return; }
     renderTop(); renderList(); renderEx(); renderStar(); renderInv();
+    if (csTab === 'market' && N.market && $('#mkGrid', root)) N.market.rerender();
   }
   function renderTop() {
     const box = $('#csTop', root);
@@ -344,12 +375,20 @@
     const e = cat().earn.exchange, st = inv();
     if (!st) { box.innerHTML = `<div class="upg glass"><div class="em" style="--c:#ffb340">${ic('swap')}</div><div class="t"><b>Монеты казино → НДН коины</b><span>${e.perDay} раз в день, каждый следующий обмен вдвое дороже</span></div></div>`; return; }
     const left = e.perDay - st.day.ex, p = I().exPrice();
+    const X = cat().exrate || { mult: 2, offers: [] };
+    const x2 = st.ex2 > Date.now();
+    const each = e.each * (x2 ? X.mult : 1);
+    const x2html = x2
+      ? `<div class="cs-x2 on glass"><b>Курс ×${X.mult} до ${new Date(st.ex2).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</b><span>Каждый обмен даёт ${each} НДН коина вместо ${e.each}</span>
+          <div class="cs-x2__btns">${X.offers.map((o) => `<button class="btn btn-glass" data-x2="${o.id}">+${o.days} дн. · ${ic('starf')}${o.stars}</button>`).join('')}</div></div>`
+      : `<div class="cs-x2 glass"><b>Курс ×${X.mult} за звёзды</b><span>Каждый обмен — ${e.each * X.mult} НДН коина вместо ${e.each}, лимит тот же</span>
+          <div class="cs-x2__btns">${X.offers.map((o) => `<button class="btn lg-btn" data-x2="${o.id}">${o.days} дней · ${ic('starf')}${o.stars}</button>`).join('')}</div></div>`;
     box.innerHTML = `<div class="upg glass cs-ex">
       <div class="em" style="--c:#ffb340">${ic('swap')}</div>
-      <div class="t"><b>${left > 0 ? `${short(p)} монет → ${e.each} НДН коина` : 'На сегодня обмен закончился'}</b>
+      <div class="t"><b>${left > 0 ? `${short(p)} монет → ${each} НДН коина` : 'На сегодня обмен закончился'}</b>
         <span class="cs-dots">${Array.from({ length: e.perDay }, (_, i) => `<i class="${i < st.day.ex ? 'on' : ''}"></i>`).join('')}<em>${left > 0 ? `осталось ${left} из ${e.perDay}` : 'завтра снова'}</em></span></div>
       <button class="buy" data-ex ${left > 0 ? '' : 'disabled'}>${left > 0 ? `${N.coin()}${short(p)}` : '—'}</button>
-    </div>`;
+    </div>${X.offers.length ? x2html : ''}`;
     const b = $('[data-ex]', box);
     if (b && left > 0) b.classList.toggle('cant', S.balance < p);
   }
@@ -377,8 +416,8 @@
     if (!N.stars || !starItems().length) { box.innerHTML = ''; return; }
     box.innerHTML = `<h2 class="section-title">Эксклюзивы за звёзды</h2><div class="upg-list">${starItems().map((x) => {
       const th = N.kotek.artUrl(x.id, true), own = hasStar(x.id);
-      return `<div class="upg glass kt-item is-star" data-star="${x.id}" role="button" tabindex="0">
-        ${th ? `<div class="em kt-thumb"><img src="${th}" alt="" loading="lazy"></div>` : `<div class="em" style="--c:#ffd27a">${ic('star')}</div>`}
+      return `<div class="upg glass kt-item is-star" data-star="${x.id}" data-art="${x.id}" role="button" tabindex="0">
+        ${th ? `<div class="em kt-thumb"><img src="${th}" alt="" decoding="async"></div>` : `<div class="em" style="--c:#ffd27a">${ic('star')}</div>`}
         <div class="t"><b>${esc(x.name)}</b><span>Легендарный · ${esc(cat().slots[x.slot].name.toLowerCase())}</span><span class="lv">Только за звёзды</span></div>
         ${own ? '<button class="buy" disabled>Есть</button>' : `<div class="kt-buys">
           <button class="buy star lg-btn" data-star-buy="${x.id}" aria-label="Купить за звёзды">${ic('starf')}${N.stars.itemPrice(x.id) || x.stars || ''}</button>
@@ -415,7 +454,7 @@
     box.innerHTML = `<h2 class="section-title">Инвентарь</h2>
       <a class="upg glass iv-golink" href="#/kotek"><div class="cs-mini">${best.map((x) => {
         const th = N.kotek.artUrl(x.it, true);
-        return `<span style="--q:${I().qual(x.q).color}">${th ? `<img src="${th}" alt="" loading="lazy">` : ''}</span>`;
+        return `<span style="--q:${I().qual(x.q).color}">${th ? `<img src="${th}" alt="" decoding="async">` : ''}</span>`;
       }).join('') || `<span>${ic('cat')}</span>`}</div>
       <div class="t"><b>${st.items.length} ${st.items.length % 10 === 1 && st.items.length % 100 !== 11 ? 'вещь' : [2, 3, 4].includes(st.items.length % 10) && ![12, 13, 14].includes(st.items.length % 100) ? 'вещи' : 'вещей'}</b><span>Надеть, прокачать и разобрать — во вкладке «Котэк»</span></div>${ic('chev')}</a>`;
   }
@@ -433,5 +472,5 @@
   }
 
   N.view('cases', { title: 'Кейсы', mount, unmount });
-  N.cases = { open: openCase, art: caseArt };
+  N.cases = { open: openCase, art: caseArt, market() { csTab = 'market'; if (location.hash !== '#/cases') location.hash = '#/cases'; else setTab('market'); } };
 })();

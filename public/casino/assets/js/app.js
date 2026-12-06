@@ -14,9 +14,16 @@
     { id: 'mines', name: 'Минёр', sub: 'Алмазы и мины', icon: 'mines', c: '#3ee08f' },
     { id: 'plinko', name: 'Плинко', sub: 'Шарик решит', icon: 'plinko', c: '#7aa2ff', tag: '×1000' },
     { id: 'dice', name: 'Дайс', sub: 'Больше или меньше', icon: 'dice', c: '#a07bff' },
+    { id: 'roulette', name: 'Рулетка', sub: 'Европейская, одно зеро', icon: 'roulette', c: '#32d74b', tag: '×36' },
+    { id: 'rr', name: 'Русская рулетка', sub: 'Шесть гнёзд, нервы', icon: 'rr', c: '#ff8a3d', tag: '×19' },
     { id: 'wheel', name: 'Колесо', sub: 'Халява раз в 3 часа', icon: 'wheel', c: '#ff6b9a' },
   ];
-  const GAME_NAME = { slots: 'Слоты', crash: 'Краш', mines: 'Минёр', plinko: 'Плинко', dice: 'Дайс', bj: 'Блэкджек', durak: 'Дурак' };
+  const GAME_NAME = { slots: 'Слоты', crash: 'Краш', mines: 'Минёр', plinko: 'Плинко', dice: 'Дайс', bj: 'Блэкджек', durak: 'Дурак', roulette: 'Рулетка', rr: 'Русская рулетка' };
+  // мини-игры: без ставок, монеты за очки (mini.js)
+  const MINI = [
+    { id: 'blocks', name: 'Блоки', sub: 'Собирай линии', icon: 'blocks', c: '#4fd1e8' },
+    { id: '2048', name: '2048', sub: 'Складывай плитки', icon: 'g2048', c: '#ffd60a' },
+  ];
   const GAME_ICON = { bj: 'cards', durak: 'fan' };
   const tapLine = () => `ур. ${N.tapper.levelIndex() + 1} · ${N.tapper.levelName()} · +${short(N.tapper.rate())} в час`;
 
@@ -28,7 +35,7 @@
       const wheelReady = Date.now() >= S.bonus.wheelReady;
       el.innerHTML = `
         <section class="hero glass">
-          <button class="hero-logo-btn" id="lLogo" type="button" aria-label="Не для нью"><img class="hero-logo" src="assets/img/logo.png" alt="" width="900" height="399" draggable="false"></button>
+          <button class="hero-logo-btn" id="lLogo" type="button" aria-label="Не для нью"><img class="hero-logo" src="assets/img/logo.webp" alt="" width="900" height="399" draggable="false"></button>
         </section>
         <a class="promo glass" href="#/tap">
           <span class="promo-art" style="--art:url(/assets/img/door-casino.png);--d:2s" aria-hidden="true"><span class="promo-art__fill"></span><span class="promo-art__sheen"></span></span>
@@ -56,6 +63,15 @@
             <a class="tile glass" href="#/${g.id}" style="--tint:${g.c}">
               <div class="tile-ic">${ic(g.icon)}</div>
               ${g.id === 'wheel' ? (wheelReady ? '<span class="tag">готово</span>' : '') : g.tag ? `<span class="tag">${g.tag}</span>` : ''}
+              <div><b>${g.name}</b><span>${g.sub}</span></div>
+            </a>`).join('')}
+        </div>
+        <h2 class="section-title">Мини-игры</h2>
+        <div class="games">
+          ${MINI.map((g) => `
+            <a class="tile glass" href="#/${g.id}" style="--tint:${g.c}">
+              <div class="tile-ic">${ic(g.icon)}</div>
+              ${(S[g.id === '2048' ? 'g2048' : g.id] || {}).best ? `<span class="tag">рекорд ${short((S[g.id === '2048' ? 'g2048' : g.id] || {}).best)}</span>` : ''}
               <div><b>${g.name}</b><span>${g.sub}</span></div>
             </a>`).join('')}
         </div>
@@ -331,7 +347,7 @@
 
   function welcome() {
     N.sheet({
-      html: `<img src="assets/img/logo.png" alt="Не для нью" style="width:70%;margin:10px auto 18px">
+      html: `<img src="assets/img/logo.webp" alt="Не для нью" style="width:70%;margin:10px auto 18px">
         <h2 class="center">Добро пожаловать</h2>
         <p class="center">Тебе выдали <b style="color:var(--text)">1 000 монет</b>. Они ненастоящие: ничего нельзя купить или вывести.</p>
         <p class="center">Кончатся — иди в тапалку. Там фото, по которому надо тапать. Да, это и есть экономика.</p>`,

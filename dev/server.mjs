@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
+process.env.NDN_STAND = '1';      // стенд: рынок не ждёт, пока аккаунту исполнится неделя
 const PORT = +process.argv[2] || 8899;
 const { default: handler } = await import('../netlify/functions/api/api.mjs');
 const { auth } = await import('../netlify/functions/api/lib.mjs');
@@ -20,6 +21,7 @@ async function devApi(req, url) {
   if (!doc) return new Response('{"error":"no_inv"}', { status: 404 });
   if (url.pathname === '/api/dev/coins') doc.coins += 1000;
   if (url.pathname === '/api/dev/newday') { doc.day = null; doc.login = { d: '', streak: doc.login ? doc.login.streak : 0 }; }
+  if (url.pathname === '/api/dev/ex2') doc.exUntil = Math.max(Date.now(), doc.exUntil || 0) + 7 * 864e5;   // курс обмена ×2 на неделю
   await invStore().setJSON(a.key, doc);
   return new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } });
 }

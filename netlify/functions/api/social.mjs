@@ -27,6 +27,7 @@ import {
 } from './lib.mjs';
 import { invStore, outfitOf, kotekName } from './inv.mjs';
 import { queueGift } from './tg.mjs';
+import { dropListings } from './market.mjs';
 
 const DAY = 24 * 3600e3;
 export const COMMENT_COOLDOWN = 30 * DAY;   // один комментарий в 30 дней
@@ -323,6 +324,7 @@ async function deleteUser(req) {
   const av = await avatars().getWithMetadata(key, { type: 'arrayBuffer' }).catch(() => null);
   if (av && av.data) { await avatars().set(TRASH_AVA(key), av.data, { metadata: av.metadata || {} }); hadAva = true; }
   const cm = await cmeta().get(key, { type: 'json' }).catch(() => null);
+  await dropListings(key);        // лоты удалённого снимаем с рынка; при восстановлении вещи вернутся из корзины
   const inv = await invStore().get(key, { type: 'json' }).catch(() => null);
 
   // комментарии автора и его лайки на чужих комментариях

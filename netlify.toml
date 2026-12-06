@@ -27,6 +27,12 @@
   [headers.values]
     Cache-Control = "public, max-age=604800"
 
+# картинки казино (логотип, фото тапалки…): кеш 7 дней — заменяешь картинку, давай новое имя файла
+[[headers]]
+  for = "/casino/assets/img/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
 # картинки котэка: в имени файла хеш содержимого, новая картинка = новое имя, поэтому кеш на год
 [[headers]]
   for = "/casino/assets/img/kotek/*"

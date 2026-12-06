@@ -22,7 +22,7 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { grantStar, revokeStar } from './inv.mjs';
-import { ITEMS as CATALOG_ITEMS } from './catalog.mjs';
+import { ITEMS as CATALOG_ITEMS, EXRATE } from './catalog.mjs';
 import {
   store, users, meta, json, fail, body, auth, sha, userKey, mutateJSON, newSession, avatarUrl, isModKey, ROOT_MODS, logMod,
 } from './lib.mjs';
@@ -53,6 +53,8 @@ function product(id, lvl) {
   if (b) return { id, stars: b[2], title: `Мультитап ×${b[0]} на ${b[1]} мин`, desc: `Каждый тап в тапалке ×${b[0]} в течение ${b[1]} минут` };
   const m = /^item_([a-z]{1,20})$/.exec(id);
   if (m && STAR_ITEMS[m[1]]) return { id, stars: STAR_ITEMS[m[1]], title: 'Эксклюзив для котэка', desc: 'Эксклюзивная вещь для котэка Хинаты в казино НДН' };
+  const ex = EXRATE.offers.find((o) => o.id === id);
+  if (ex) return { id, stars: ex.stars, title: `Курс обмена ×${EXRATE.mult} на ${ex.days} дней`, desc: `Каждый обмен монет казино даёт вдвое больше НДН коинов, ${ex.days} дней` };
   if (id === 'kotek_lvl') {
     const stars = kotekPrice(lvl);
     return stars ? { id, stars, title: `Уровень котэка ${lvl + 1}`, desc: 'Хината сразу получает следующий уровень' } : null;
@@ -327,6 +329,7 @@ export async function tgHandler(req, route) {
         items: STAR_ITEMS,
         boosts: BOOSTS.map(([mult, min, stars]) => ({ id: boostId([mult, min]), mult, min, stars })),
         kotek: [[30, 10], [70, 20], [100, 35]],
+        ex: EXRATE.offers,
       });
     }
     if (route === 'shop/invoice' && m === 'POST') return await invoice(req);

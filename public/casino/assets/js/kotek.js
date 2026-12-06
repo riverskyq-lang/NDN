@@ -37,16 +37,67 @@
 
   /* ---------- картинки: слои 640×640 на одном холсте, просто накладываются (kotek-art.js делает dev/kotek_art.py) ---------- */
   const ART = self.NDN_KOTEK_ART || {};
-  const artUrl = (id, small) => (ART[id] ? '/casino/assets/img/kotek/' + ART[id][small ? 1 : 0] : '');
-  /** Кошка в наряде: eq — { skin, head, body, acc } (id вещей). Без окраса — белая графика как на кнопках. */
-  function catHtml(eq) {
-    const skin = artUrl(eq.skin);
-    const base = artUrl('_base');
+  /** Адрес картинки вещи. size: не задан — слой 640×640, true — миниатюра вещи, 'm' — тот же слой 256×256 (маленький котик). */
+  const artUrl = (id, size) => {
+    const a = ART[id];
+    if (!a) return '';
+    return '/casino/assets/img/kotek/' + (size === 'm' ? a[2] || a[0] : a[size ? 1 : 0]);
+  };
+  /** Кошка в наряде: eq — { skin, head, body, acc } (id вещей). Без окраса — белая графика как на кнопках.
+      size 'm' — для котиков меньше ~120 px (карточка игрока): слои 256×256 грузятся в разы быстрее. */
+  function catHtml(eq, size) {
+    const big = size === 'm' ? 'm' : undefined;
+    const skin = artUrl(eq.skin, big);
+    const base = artUrl('_base', big);
     const layer = (u) => (u ? `<img class="kt-layer" src="${u}" alt="" draggable="false" decoding="async">` : '');
     return `<span class="kt-cat${skin ? ' has-skin' : ''}">${skin ? layer(skin)
       : `<span class="kt-art__fill"${base ? ` style="--base:url(${base})"` : ''}></span><span class="kt-art__sheen"${base ? ` style="--base:url(${base})"` : ''}></span>`}${
-      ['body'].map((s) => layer(artUrl(eq[s]))).join('')}</span>`;
+      ['body'].map((s) => layer(artUrl(eq[s], big))).join('')}</span>`;
   }
+
+  /* ---------- картинки заранее: чтобы котэк, вещи и кейсы показывались сразу, а не догружались на глазах ----------
+     Скачанное держит офлайн-кеш sw.js (кеш 'ndn-art' живёт между деплоями), браузер — в памяти. */
+  const warmed = new Map();
+  /** Скачать картинки вещей заранее. full — большой слой (и сразу раскодировать), иначе миниатюра. */
+  function warm(ids, full) {
+    const wait = [];
+    for (const id of ids) {
+      const u = artUrl(id, full ? undefined : true);
+      if (!u || warmed.has(u)) continue;
+      const img = new Image();
+      if (id === '_base') img.crossOrigin = 'anonymous';   // базовая кошка рисуется CSS-маской, а маски грузятся так
+      img.decoding = 'async';
+      img.src = u;
+      warmed.set(u, img);
+      if (full && img.decode) wait.push(img.decode().catch(() => {}));
+    }
+    return Promise.all(wait);
+  }
+  /** Что надето сейчас — большими слоями (вкладка «Котэк», окна вещей). */
+  const warmWorn = () => { const w = wornNow(); return warm(['_base', w.skin, w.body].filter(Boolean), true); };
+  const idle = (fn, t) => (self.requestIdleCallback ? requestIdleCallback(fn, { timeout: t }) : setTimeout(fn, Math.min(t, 1500)));
+  /** Перерисованные картинки получают новое имя — старые убираем из кеша, чтобы он не рос. Имя кеша — как ART в sw.js. */
+  function pruneArtCache() {
+    if (!self.caches || !Object.keys(ART).length) return;
+    const keep = new Set(Object.values(ART).flat());
+    caches.open('ndn-art')
+      .then((c) => c.keys().then((keys) => Promise.all(keys.filter((r) => !keep.has(r.url.split('/').pop())).map((r) => c.delete(r)))))
+      .catch(() => {});
+  }
+  function warmAll() {
+    const c = navigator.connection;
+    const slow = !!c && (c.saveData || /2g/.test(c.effectiveType || ''));
+    warmWorn();
+    if (!slow) idle(() => warm(Object.keys(ART).filter((id) => id !== '_base')), 5000);   // миниатюры всех вещей ~170 КБ
+    idle(pruneArtCache, 9000);
+  }
+  if (document.readyState === 'complete') idle(warmAll, 3000);
+  else addEventListener('load', () => idle(warmAll, 3000), { once: true });
+  // палец коснулся вещи — пока он поднимается, большой слой уже качается (окно вещи откроется с картинкой)
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest && e.target.closest('[data-art]');
+    if (el) warm([el.dataset.art], true);
+  }, { capture: true, passive: true });
   /** Что сейчас надето — id вещей по слотам (из инвентаря). */
   const wornNow = () => (N.inv ? N.inv.wornIds() : {});
   /** Цена следующего уровня котэка в звёздах (сервер считает так же): до 30-го — 10, до 70-го — 20, до 100-го — 35. */
@@ -391,7 +442,7 @@
 
   N.kotek = {
     incomeMult, incomeMultOver, tapMult, luck, dbl, totals, fed, satAt, settle: settleSat, starLevel, starLvlPrice,
-    rerender: render, catHtml, artUrl, renameSheet, get lvl() { return K.lvl; }, get name() { return kname(); },
+    rerender: render, catHtml, artUrl, warm, warmWorn, renameSheet, get lvl() { return K.lvl; }, get name() { return kname(); },
   };
   N.view('kotek', { title: 'Котэк', mount, unmount });
 })();

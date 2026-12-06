@@ -24,7 +24,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/favicon-32.png">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="preload" as="image" href="assets/img/logo.png">
+  <link rel="preload" as="image" href="assets/img/logo.webp" type="image/webp" fetchpriority="high">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
@@ -107,6 +107,10 @@
       <symbol id="i-slots" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M8.8 5v14M15.2 5v14"/><path d="M4.6 11.2h2.2l-1.3 2.6M11 11.2h2.2l-1.3 2.6M17.4 11.2h2.2l-1.3 2.6"/></g></symbol>
       <symbol id="i-crash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 20.5h17"/><path d="M4 18c6 0 10-3.5 13.5-11"/><path d="M13.5 6.5h4.5V11"/></g></symbol>
       <symbol id="i-mines" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6.5 4h11l3.5 5-9 11L3 9l3.5-5Z"/><path d="M3 9h18M9 4l3 16 3-16"/></g></symbol>
+      <symbol id="i-roulette" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2"/><path d="M12 3v5.8M12 15.2V21M3 12h5.8M15.2 12H21M5.6 5.6l4.1 4.1M14.3 14.3l4.1 4.1M18.4 5.6l-4.1 4.1M9.7 14.3l-4.1 4.1" stroke-width="1.6"/></g><circle cx="17.6" cy="7.6" r="1.7" fill="currentColor"/></symbol>
+      <symbol id="i-rr" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></g><g fill="currentColor"><circle cx="12" cy="7" r="2"/><circle cx="16.3" cy="9.5" r="2"/><circle cx="16.3" cy="14.5" r="2"/><circle cx="12" cy="17" r="2"/><circle cx="7.7" cy="14.5" r="2"/><circle cx="7.7" cy="9.5" r="2" opacity=".35"/></g></symbol>
+      <symbol id="i-blocks" viewBox="0 0 24 24"><g fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2" opacity=".55"/><rect x="3" y="13" width="8" height="8" rx="2" opacity=".55"/><rect x="13" y="13" width="8" height="8" rx="2"/></g></symbol>
+      <symbol id="i-g2048" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="4.5" fill="none" stroke="currentColor" stroke-width="2"/><text x="12" y="15.4" text-anchor="middle" font-size="8.4" font-weight="800" font-family="system-ui, sans-serif" fill="currentColor">2048</text></symbol>
       <symbol id="i-plinko" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="12" cy="5" r="1.5"/><circle cx="8.5" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/><circle cx="5" cy="15" r="1.5"/><circle cx="12" cy="15" r="1.5"/><circle cx="19" cy="15" r="1.5"/></g><path d="M3.5 20.5h17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
       <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><g fill="currentColor"><circle cx="8.3" cy="8.3" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="15.7" cy="15.7" r="1.5"/></g></symbol>
       <symbol id="i-wheel" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2"/><path d="M12 3.5V10M12 14v6.5M3.5 12H10M14 12h6.5M6 6l4.6 4.6M13.4 13.4 18 18M18 6l-4.6 4.6M10.6 13.4 6 18"/></g></symbol>
@@ -120,7 +124,7 @@
   <div class="top-fade" aria-hidden="true"></div>
   <header class="topbar">
     <a href="#/" class="brand glass" aria-label="На главную">
-      <img src="assets/img/logo.png" alt="Не для нью" width="900" height="399">
+      <img src="assets/img/logo.webp" alt="Не для нью" width="900" height="399">
     </a>
     <a href="#/profile" class="balance-pill glass" id="balancePill" aria-label="Баланс">
       <svg class="coin"><use href="#i-coin"/></svg>
@@ -153,10 +157,16 @@
   <script src="assets/js/inv.js" defer></script>
   <script src="assets/js/kotek.js" defer></script>
   <script src="assets/js/cases.js" defer></script>
+  <script src="assets/js/market.js" defer></script>
   <script src="assets/js/slots.js" defer></script>
   <script src="assets/js/crash.js" defer></script>
   <script src="assets/js/mines.js" defer></script>
   <script src="assets/js/plinko.js" defer></script>
+  <script src="assets/js/roulette.js" defer></script>
+  <script src="assets/js/rr.js" defer></script>
+  <script src="assets/js/mini.js" defer></script>
+  <script src="assets/js/g2048.js" defer></script>
+  <script src="assets/js/blocks.js" defer></script>
   <script src="assets/js/dice.js" defer></script>
   <script src="assets/js/bonus.js" defer></script>
   <script src="assets/js/account.js" defer></script>

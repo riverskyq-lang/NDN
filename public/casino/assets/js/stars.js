@@ -109,6 +109,9 @@
         let m = /^boost_(\d+)_(\d+)$/.exec(it.p);
         if (m) { addBoost(+m[1], +m[2]); got.push(`мультитап ×${m[1]} на ${m[2]} мин`); continue; }
         if (it.p === 'kotek_lvl') { if (N.kotek.starLevel()) got.push(`уровень котэка ${N.kotek.lvl}`); continue; }
+        // курс обмена ×2: срок продлевает сервер (inv.mjs), здесь только показываем
+        const ex = /^ex2_(\d+)$/.exec(it.p);
+        if (ex) { got.push(`курс обмена ×2 на ${ex[1]} дней`); continue; }
         // вещи за звёзды сервер сам кладёт в инвентарь (Легендарными) и сразу надевает
         m = /^item_([a-z]+)$/.exec(it.p);
         if (m && N.inv && N.inv.item(m[1])) got.push(N.inv.item(m[1]).name);
@@ -117,7 +120,7 @@
       if (sum) N.addCoins(sum);
       N.save(true);
       N.account.syncNow();
-      if (N.inv && items.some((x) => /^item_/.test(x.p))) N.inv.refresh();
+      if (N.inv && items.some((x) => /^(item_|ex2_)/.test(x.p))) N.inv.refresh();
       N.audio.big(); N.haptic('success');
       N.fx.burst(innerWidth / 2, innerHeight * 0.4, 120);
       const giftLines = gifts.map((g) => `<p class="center"><b>+${N.fmt(g.n)}</b> монет от <b>${esc(g.by || 'модератора')}</b>${g.note ? `<br><span class="muted">«${esc(g.note)}»</span>` : ''}</p>`).join('');

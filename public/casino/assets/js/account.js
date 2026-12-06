@@ -467,7 +467,7 @@
   }
 
   /* ---------- статистика другого игрока ---------- */
-  const GAME_NAME = { slots: 'Слоты', crash: 'Краш', mines: 'Минёр', plinko: 'Плинко', dice: 'Дайс', bj: 'Блэкджек', durak: 'Дурак' };
+  const GAME_NAME = { slots: 'Слоты', crash: 'Краш', mines: 'Минёр', plinko: 'Плинко', dice: 'Дайс', bj: 'Блэкджек', durak: 'Дурак', roulette: 'Рулетка', rr: 'Русская рулетка' };
   const since = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 
   /** Котэк игрока: миниатюра в его текущем окрасе и одежде (с сервера), имя, уровень и что надето. */
@@ -478,7 +478,7 @@
     };
     const eq = { skin: k.skin ? k.skin.it : '', body: k.body ? k.body.it : '' };
     return `<div class="pl-kotek">
-      <span class="pl-kotek__cat" aria-hidden="true">${N.kotek ? N.kotek.catHtml(eq) : ''}</span>
+      <span class="pl-kotek__cat" aria-hidden="true">${N.kotek ? N.kotek.catHtml(eq, 'm') : ''}</span>
       <span class="pl-kotek__t"><b>${esc(k.name || 'Хината')} · ур. ${k.lvl}</b>${row('skin', 'Окрас')}${row('body', 'Одежда')}</span>
     </div>`;
   }

@@ -3,3 +3,4 @@ node_modules/
 dev/kotek-base-src.jpg
 public/lore/text/
 public/llms.txt
+__pycache__/

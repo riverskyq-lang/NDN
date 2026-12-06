@@ -42,6 +42,7 @@
   }
   function setInv(next) {
     inv = next;
+    if (inv && N.kotek && N.kotek.warmWorn) N.kotek.warmWorn();   // надетое — заранее большими слоями
     cache = { user: user(), inv };
     writeLS(INV_KEY, cache);
     if (inv && (!cat || inv.cv !== cat.v)) loadCatalog(true).then(changed);
@@ -56,12 +57,31 @@
         await loadCatalog();
         const r = await N.account.api('GET', 'inv');
         setInv(r.inv);
+        marketNews(r);
         dailyLogin();
         syncSoon(1500);
         return inv;
       } catch (e) { return null; } finally { loading = null; }
     })();
     return loading;
+  }
+  /** Новости рынка: что продалось, пока игрока не было, что вернулось с рынка, что пришло из покупок. */
+  const SEEN_KEY = 'ndn.market.seen';
+  function marketNews(r) {
+    if (!r || !r.inv) return;
+    const seen = +(readLS(SEEN_KEY) || 0);
+    const fresh = (r.inv.sales || []).filter((x) => x.at > seen);
+    if (fresh.length) {
+      writeLS(SEEN_KEY, Math.max(...fresh.map((x) => x.at)));
+      const sum = fresh.reduce((t, x) => t + x.got, 0);
+      if (seen) {                    // в первый раз просто запоминаем, без старых новостей
+        N.audio.coin();
+        N.toast(fresh.length === 1
+          ? `Продано: <b style="color:${qual(fresh[0].q).color}">${esc((item(fresh[0].it) || {}).name || '')}</b> · ${ndn('ti')}<b>+${fresh[0].got}</b>`
+          : `Продано вещей: ${fresh.length} · ${ndn('ti')}<b>+${sum}</b>`, 'win long');
+      }
+    } else if (!seen) writeLS(SEEN_KEY, Date.now());
+    if (r.returned) N.toast(`С рынка вернулось вещей: ${r.returned} — срок лота вышел`, 'long');
   }
   /** Запрос к инвентарю: ответ с inv сразу становится новым состоянием. quiet — не показывать ошибку. */
   async function call(path, b, { quiet = false } = {}) {
@@ -80,6 +100,12 @@
       no_coins: `Не хватает ${need || ''} НДН коинов`, no_shards: `Не хватает ${need || ''} осколков`, inv_full: 'Инвентарь полон — разбери лишнее',
       case_limit: 'Этот кейс больше не открыть', max_lvl: 'Вещь уже прокачана до предела', equipped: 'Сначала сними вещь',
       locked: 'Вещь под замком', exchange_limit: 'Обмен на сегодня закончился',
+      listed: 'Вещь выставлена на рынок — сначала сними её с продажи', bound: 'Эту вещь нельзя продать',
+      market_lvl: `Рынок открывается с ${(e && e.data && e.data.need) || 10} уровня котэка`,
+      market_age: `Рынок откроется через ${(e && e.data && e.data.days) || 7} дн.: аккаунту нужна неделя`,
+      market_mine: `Не больше ${(e && e.data && e.data.max) || 10} лотов сразу`, market_full: 'Рынок переполнен, попробуй позже',
+      bad_price: 'Цена — целое число НДН коинов', gone: 'Этот лот уже купили или сняли', own_lot: 'Это твой лот',
+      buy_limit: `Сегодня уже ${(e && e.data && e.data.max) || 10} покупок — завтра снова`, sold: 'Пока ты думал, лот купили',
     };
     return T[e && e.code] || N.account.errText(e);
   }
@@ -179,9 +205,10 @@
     const e = cat.earn, d = inv.day, st = inv.login.streak || 0;
     const loginAt = (s) => Math.min(e.login.max, e.login.base + e.login.step * Math.max(0, s - 1));
     const login = inv.login.today ? loginAt(st) : 0;
-    const got = login + d.feed * e.feed.each + d.toy * e.toy.each + d.tapGot + d.ex * e.exchange.each;
+    const exEach = e.exchange.each * (inv.ex2 > Date.now() ? (cat.exrate ? cat.exrate.mult : 2) : 1);   // курс ×2 за звёзды
+    const got = login + d.feed * e.feed.each + d.toy * e.toy.each + d.tapGot + d.ex * exEach;
     const max = (inv.login.today ? loginAt(st) : loginAt(st + 1)) + e.feed.perDay * e.feed.each + e.toy.perDay * e.toy.each
-      + e.tap.perDay + e.exchange.perDay * e.exchange.each;
+      + e.tap.perDay + e.exchange.perDay * exEach;
     return { got, max };
   }
 
@@ -192,10 +219,10 @@
     const q = qual(x.q);
     const on = !opts.plain && isWorn(x.u);
     const th = N.kotek && N.kotek.artUrl(x.it, true);
-    return `<button class="iv-card${on ? ' on' : ''}" style="--q:${q.color}" ${opts.attr || `data-iv="${x.u}"`} type="button" aria-label="${esc(it.name)}, ${esc(q.name)}">
-      <span class="iv-card__img">${th ? `<img src="${th}" alt="" loading="lazy" decoding="async">` : ic('cat')}</span>
+    return `<button class="iv-card${on ? ' on' : ''}" style="--q:${q.color}" ${opts.attr || `data-iv="${x.u}"`} data-art="${x.it}" type="button" aria-label="${esc(it.name)}, ${esc(q.name)}">
+      <span class="iv-card__img">${th ? `<img src="${th}" alt="" decoding="async">` : ic('cat')}</span>
       ${x.lvl ? `<span class="iv-card__lvl">+${x.lvl}</span>` : ''}${x.lock ? `<span class="iv-card__lock">${ic('lock')}</span>` : ''}
-      <span class="iv-card__n">${esc(it.name)}</span>${on ? '<span class="iv-card__on">надето</span>' : ''}
+      <span class="iv-card__n">${esc(it.name)}</span>${on ? '<span class="iv-card__on">надето</span>' : ''}${x.listed && !opts.plain ? '<span class="iv-card__on iv-card__mk">на рынке</span>' : ''}
     </button>`;
   }
   /** Строки статов: основной и подстаты. withReroll — кнопки перековки у подстатов. */
@@ -229,6 +256,17 @@
     const c = max ? null : upCost(x.lvl);
     const canUp = c && (inv.shards || 0) >= c.shards && S.balance >= c.coins;
     const nextSub = !max && (x.lvl + 1) % cat.upgrade.subEvery === 0;
+    if (x.listed) {
+      // вещь на рынке заперта: её можно только снять с продажи
+      const lot = N.market && N.market.lotOf(x.listed);
+      return `<div class="kt-prev iv-reveal" style="--q:${q.color}">${N.kotek.catHtml({ ...wornIds(), [it.slot]: x.it })}<i class="iv-glint"></i></div>
+        ${titleHtml(x)}
+        ${statsHtml(x, false)}
+        <div class="iv-market glass"><b>Выставлено на рынок${lot ? ` за ${ndn()}${fmt(lot.price)}` : ''}</b>
+          <span>Пока вещь на рынке, её нельзя надеть, прокачать или разобрать.${lot ? ` Лот снимется сам ${N.market.leftText(lot.exp)}.` : ''}</span></div>
+        <button class="btn btn-glass block" data-a="unlist">Снять с продажи</button>`;
+    }
+    const canSell = !it.bound && !on && !!(N.market);
     return `<div class="kt-prev iv-reveal" style="--q:${q.color}">${N.kotek.catHtml({ ...wornIds(), [it.slot]: x.it })}<i class="iv-glint"></i></div>
       ${titleHtml(x)}
       ${statsHtml(x, true)}
@@ -242,6 +280,7 @@
           <span class="iv-upbtn__c">${shard()}${c.shards}<i></i>${N.coin()}${short(c.coins)}</span>
         </button>`}
       <p class="iv-have">У тебя ${shard()}<b>${fmt(inv.shards || 0)}</b> осколков. Перековка подстата — ${cat.upgrade.reroll}.</p>
+      ${canSell ? `<button class="btn btn-glass block iv-sell" data-a="sell">${ndn()} Продать на рынке</button>` : ''}
       <button class="btn btn-glass block iv-dis" data-a="dis" ${on || x.lock ? 'disabled' : ''}>${on ? 'Надетое не разобрать' : x.lock ? 'Под замком — не разобрать' : `Разобрать на ${dismantleValue(x)} осколков`}</button>`;
   }
   function openItem(u) {
@@ -253,6 +292,9 @@
       onOpen(wrap, close) {
         const box = $('.iv-sheet', wrap);
         const cur = () => inv && inv.items.find((i) => i.u === u);
+        // вещь на рынке: подтянем её лот (цена, срок), если рынок ещё не открывали
+        const x0 = cur();
+        if (x0 && x0.listed && N.market && !N.market.lotOf(x0.listed)) N.market.load().then(() => { if (cur()) box.innerHTML = sheetHtml(cur()); });
         const redraw = (flash) => {
           const x = cur();
           if (!x) { close(null); return; }
@@ -271,6 +313,8 @@
           busy = true;
           try {
             if (a === 'wear') { close(null); await equip(it.slot, isWorn(u) ? null : u); }
+            else if (a === 'sell') { close(null); N.market.sell(x); }
+            else if (a === 'unlist') { if (await N.market.cancel(x.listed)) redraw(); }
             else if (a === 'lock') { const r = await call('inv/lock', { u }); if (r) { N.haptic('light'); redraw(); } }
             else if (a === 'up') await upgrade(x, redraw);
             else if (a === 'reroll') await reroll(x, +b.dataset.i, redraw);

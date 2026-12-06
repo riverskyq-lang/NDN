@@ -87,6 +87,11 @@
       mines: { count: 3 },
       plinko: { rows: 12, risk: 'medium' },
       dice: { target: 50, mode: 'under' },
+      roulette: { hist: [], last: null },
+      rr: { bullets: 1 },
+      mini: { day: '', got: 0 },                // мини-игры: сколько монет дали сегодня (mini.js)
+      g2048: { tiles: [], score: 0, best: 0, over: false, earned: 0 },
+      blocks: { grid: [], pieces: [], score: 0, best: 0, over: false, earned: 0, combo: 0 },
       bonus: { wheelReady: 0, wheelRot: 0, momReady: 0, codes: [] },
       eggs: { logo: 0, note: 0, note2: 0, stryk: 0 }, // пасхалки, срабатывают один раз
       // котэк «Хината»: уровень, купленные и надетые вещи, сытость (часы на момент satAt), игрушка до toyUntil

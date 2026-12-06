@@ -4,7 +4,8 @@
 
 Папка: окрасы/, голова/, одежда/, аксессуары/ — имя файла = название вещи (см. FILES ниже).
 Результат: public/casino/assets/img/kotek/<id>.<hash>.webp (слой 640×640 с прозрачностью),
-           public/casino/assets/img/kotek/<id>.<hash>.t.webp (миниатюра 128×128),
+           public/casino/assets/img/kotek/<id>.t.<hash>.webp (миниатюра 128×128, вещь крупно),
+           public/casino/assets/img/kotek/<id>.m.<hash>.webp (тот же слой 256×256 — для маленьких котиков, напр. в рейтинге),
            public/casino/assets/js/kotek-art.js — какие картинки есть (kotek.js показывает только их).
 Все слои — один и тот же квадрат холста, поэтому просто накладываются друг на друга.
 Нужны Pillow и scipy."""
@@ -17,13 +18,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, 'public/casino/assets/img/kotek')
 MANIFEST = os.path.join(ROOT, 'public/casino/assets/js/kotek-art.js')
 CROP = (52, 52, 972, 972)    # квадрат строго вокруг центра холста 1024: кошка стоит так же, как на исходниках (не центруем по хвосту)
-SIZE, THUMB = 640, 128
+SIZE, THUMB, MID = 640, 128, 256
 
 # файл (без расширения) → id вещи в kotek.js
 FILES = {
     'окрасы/рыжая': 'ginger', 'окрасы/серая': 'tabby', 'окрасы/черная пантера': 'panther', 'окрасы/сиамская': 'siam',
     'окрасы/трёхцветная': 'calico', 'окрасы/белый сфинкс': 'sphynx', 'окрасы/гламурная': 'glam', 'окрасы/золотая': 'gold',
     'окрасы/космическая': 'cosmo', 'окрасы/пергаментная': 'parchment', 'окрасы/звёздная': 'stargaze', 'окрасы/неоновая': 'neon',
+    # нарисована в другой позе — PNG уже подогнан под фигуру базовой кошки: dev/kotek_warp.py <jpg> <png> fold
+    'окрасы/вислоухая': 'fold',
 }
 # головные уборы и аксессуары пока убраны с сайта — когда вернём, перенести эти строки в FILES
 LATER = {
@@ -118,9 +121,9 @@ def main(src):
         # окрас — из папки «окрасы» или с пометкой «(окрас)» в имени файла: вся кошка, миниатюра без центрирования
         skin = stem.startswith('окрасы') or '(окрас)' in stem
         layer = cut(hit[0], overlay=not skin, solid=id_ in SOLID)
-        f, t = save(layer, id_), save(thumb(layer, whole=skin), id_ + '.t')
-        art[id_] = [f, t]
-        used |= {f, t}
+        f, t, m = save(layer, id_), save(thumb(layer, whole=skin), id_ + '.t'), save(layer.resize((MID, MID), Image.LANCZOS), id_ + '.m')
+        art[id_] = [f, t, m]
+        used |= {f, t, m}
         print('ok', id_, '←', os.path.relpath(hit[0], src))
     # базовая кошка (без окраса) — белая маска из исходного рисунка в том же квадрате
     base = os.path.join(ROOT, 'dev/kotek-base-src.jpg')
@@ -128,19 +131,21 @@ def main(src):
         L = np.asarray(Image.open(base).convert('L').resize((1024, 1024), Image.LANCZOS).crop(CROP)).astype(np.float32)
         a = np.clip((L - 40) / 160, 0, 1)
         img = Image.fromarray(np.dstack([np.full_like(L, 255)] * 3 + [a * 255]).astype(np.uint8), 'RGBA').resize((SIZE, SIZE), Image.LANCZOS)
-        f = save(img, 'base')
-        art['_base'] = [f, f]
-        used.add(f)
+        f, m = save(img, 'base'), save(img.resize((MID, MID), Image.LANCZOS), 'base.m')
+        art['_base'] = [f, f, m]
+        used |= {f, m}
     else:                           # исходника нет (его нет в репозитории) — оставляем готовую базовую кошку
-        prev = sorted(x for x in old if x.startswith('base.') and x.endswith('.webp'))
+        prev = sorted(x for x in old if x.startswith('base.') and not x.startswith('base.m.') and x.endswith('.webp'))
         if prev:
-            art['_base'] = [prev[-1], prev[-1]]
-            used.add(prev[-1])
+            f = prev[-1]
+            m = save(Image.open(os.path.join(OUT_DIR, f)).convert('RGBA').resize((MID, MID), Image.LANCZOS), 'base.m')
+            art['_base'] = [f, f, m]
+            used |= {f, m}
     for x in old - used:            # старые версии картинок убираем
         if x.endswith('.webp'):
             os.remove(os.path.join(OUT_DIR, x))
     with open(MANIFEST, 'w', encoding='utf-8') as fh:
-        fh.write('/* Создаётся dev/kotek_art.py — вручную не править. id вещи → [слой 640×640, миниатюра]. */\n')
+        fh.write('/* Создаётся dev/kotek_art.py — вручную не править. id вещи → [слой 640×640, миниатюра, слой 256×256]. */\n')
         fh.write('self.NDN_KOTEK_ART = ' + json.dumps(art, ensure_ascii=False, sort_keys=True) + ';\n')
     print(len(art), 'картинок →', os.path.relpath(MANIFEST, ROOT))
 

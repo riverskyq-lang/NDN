@@ -30,8 +30,12 @@
     const m = Math.pow(10, Math.floor(Math.log10(n)) - 1);
     return Math.round(n / m) * m;
   }
-  const tapPower = () => T.tapLvl;
-  // сколько монет даёт тап: мультитап × турбо × бонус котэка
+  /* Сила тапа растёт вместе с доходом в час: тап = мультитап × (1 + доход в час / TAP_SHARE).
+     Тап стоит 1 энергию. При тапе ~5 раз в секунду это примерно вдвое больше дохода в час, пока тапаешь,
+     а полный заряд — около часа пассивного дохода. Быстрее зарядки (до 12/с) не натапаешь даже автокликером. */
+  const TAP_SHARE = 216000;
+  const tapPower = () => T.tapLvl * (1 + baseRate() / TAP_SHARE);
+  // сколько монет даёт тап: сила тапа × турбо × бонус котэка × буст за звёзды
   const tapGain = (tb) => Math.max(1, Math.round(tapPower() * (tb ? 5 : 1) * (N.kotek ? N.kotek.tapMult() : 1) * (N.stars ? N.stars.boostMult() : 1)));
   const energyMax = () => 1000 + 500 * (T.energyLvl - 1);
   const regen = () => 2 + T.regenLvl;
@@ -44,9 +48,9 @@
   }
 
   const UPG = {
-    tap: { i: 'tap', col: '#ffb340', name: 'Мультитап', d: () => `+1 за тап · сейчас ${tapPower()}`, lvl: () => T.tapLvl, cost: (L) => nice(150 * Math.pow(2.1, L - 1)), max: 30, key: 'tapLvl' },
-    energy: { i: 'battery', col: '#32d74b', name: 'Батарейка', d: () => `+500 к запасу · сейчас ${fmt(energyMax())}`, lvl: () => T.energyLvl, cost: (L) => nice(200 * Math.pow(1.9, L - 1)), max: 30, key: 'energyLvl' },
-    regen: { i: 'bolt', col: '#7aa2ff', name: 'Зарядка', d: () => `+1 энергия/сек · сейчас ${regen()}`, lvl: () => T.regenLvl, cost: (L) => nice(1000 * Math.pow(2.4, L - 1)), max: 10, key: 'regenLvl' },
+    tap: { i: 'tap', col: '#ffb340', name: 'Мультитап', d: () => `Сила тапа ×${T.tapLvl} → ×${Math.min(T.tapLvl + 1, 30)} · сейчас +${fmt(tapGain(false))} за тап`, lvl: () => T.tapLvl, cost: (L) => nice(150 * Math.pow(1.62, L - 1)), max: 30, key: 'tapLvl' },
+    energy: { i: 'battery', col: '#32d74b', name: 'Батарейка', d: () => `+500 тапов в запасе · сейчас ${fmt(energyMax())}`, lvl: () => T.energyLvl, cost: (L) => nice(200 * Math.pow(1.6, L - 1)), max: 30, key: 'energyLvl' },
+    regen: { i: 'bolt', col: '#7aa2ff', name: 'Зарядка', d: () => `+1 тап/сек к восстановлению · сейчас ${regen()}`, lvl: () => T.regenLvl, cost: (L) => nice(1000 * Math.pow(2.4, L - 1)), max: 10, key: 'regenLvl' },
   };
 
   const cardProfit = (c, L) => { let s = 0; for (let i = 0; i < L; i++) s += c.p * Math.pow(1.12, i); return Math.round(s); };
@@ -149,9 +153,9 @@
         <div class="bar"><i id="tLvlBar"></i></div>
       </div>
       <div class="tap-stage">
-        <div class="tap-aura" style="background-image:url(assets/img/tap.jpg)"></div>
+        <div class="tap-aura" style="background-image:url(assets/img/tap.webp)"></div>
         <button class="tap-target" id="tapTarget" aria-label="Тапать">
-          <img src="assets/img/tap.jpg" alt="" draggable="false">
+          <img src="assets/img/tap.webp" alt="" draggable="false" width="720" height="720" decoding="async">
         </button>
       </div>
       <div class="tap-energy">
@@ -169,7 +173,7 @@
         <button data-t="tap" class="${tab === 'tap' ? 'on' : ''}">Тапы и энергия</button>
       </div>
       <div class="upg-list" id="upgList"></div>
-      <p class="footnote">Пассивный доход капает, даже когда ты в слотах. Офлайн копится до 3 часов. Сытый котэк добавляет к доходу и тапам.</p>`;
+      <p class="footnote">Тап стоит 1 энергию и приносит тем больше, чем выше доход в час и мультитап: пока тапаешь, это примерно вдвое быстрее пассивного дохода. Пассивный доход капает, даже когда ты в слотах, офлайн копится до 3 часов. Сытый котэк добавляет к доходу и тапам.</p>`;
 
     const target = $('#tapTarget', el);
     target.addEventListener('pointerdown', onTap);
@@ -241,7 +245,7 @@
     $('#tEnBar', root).style.width = ((en / energyMax()) * 100).toFixed(1) + '%';
     const tgt = $('#tapTarget', root);
     tgt.classList.toggle('turbo', turboOn());
-    tgt.classList.toggle('empty', !turboOn() && en < tapPower());
+    tgt.classList.toggle('empty', !turboOn() && en < 1);
     const ts = $('#bTurboS', root), rs = $('#bRefillS', root), ss = $('#bStarsS', root);
     if (ss && N.stars) {
       const bt = N.stars.boostText();
@@ -263,7 +267,7 @@
     const t = Date.now();
     syncEnergy(t);
     const tb = turboOn();
-    const cost = tb ? 0 : tapPower();
+    const cost = tb ? 0 : 1;          // тап стоит 1 энергию, сколько бы он ни приносил
     const target = e.currentTarget;
     if (T.energy < cost) {
       target.classList.remove('shake'); void target.offsetWidth; target.classList.add('shake');

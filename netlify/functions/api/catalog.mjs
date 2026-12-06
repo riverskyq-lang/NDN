@@ -9,7 +9,7 @@
  * сами: у вещи хранятся только качество, состояние, уровень и подстаты, а основной стат считается отсюда.
  * Меняешь что-то — подними VERSION, чтобы сайт перекачал каталог.
  */
-export const VERSION = 3;
+export const VERSION = 5;
 
 /** Качества: шанс в обычном кейсе, предел прокачки, сколько подстатов сразу, осколки за разбор. */
 export const QUALITIES = [
@@ -83,6 +83,7 @@ export const ITEMS = [
   { id: 'tux', slot: 'body', name: 'Смокинг', legacy: true },
   { id: 'lava', slot: 'skin', name: 'Лавовая' },
   { id: 'kakmerch', slot: 'body', name: 'Мерч x КАКАЯ РАЗНИЦА' },
+  { id: 'fold', slot: 'skin', name: 'Вислоухая' },
   // награды за достижения
   { id: 'parchment', slot: 'skin', name: 'Пергаментная', pool: [], ach: 'lore_books', bound: true },
   { id: 'oldmerch', slot: 'body', name: 'Старый мерч', pool: [], ach: 'lore_people', bound: true },
@@ -129,10 +130,29 @@ export const EARN = {
 export const INV_MAX = 300;                     // вещей в инвентаре
 export const DAY_TZ = 'Europe/Kyiv';
 
+/* Рынок: игроки продают вещи друг другу за НДН коины (market.mjs). Цены свободные, видна средняя цена последних продаж. */
+export const MARKET = {
+  fee: 0.1,                 // комиссия с продажи — сгорает, чтобы НДН коины не копились бесконечно
+  maxMine: 10,              // лотов у одного игрока
+  maxTotal: 600,            // лотов на всём рынке
+  days: 7,                  // срок лота, потом вещь возвращается владельцу
+  buysPerDay: 10,           // покупок в день — против перекупщиков
+  minLvl: 10,               // котэк от 10-го уровня…
+  minAgeDays: 7,            // …и аккаунт старше недели — против твинков
+  maxPrice: 1000000,        // защита от лишних нулей
+  hist: 300,                // сколько последних продаж помнить для средней цены
+};
+/* Курс обмена ×2 за звёзды: каждый обмен монет казино даёт вдвое больше НДН коинов, лимит обменов тот же. */
+export const EXRATE = {
+  mult: 2,
+  offers: [{ id: 'ex2_7', days: 7, stars: 50 }, { id: 'ex2_30', days: 30, stars: 150 }],
+};
+
 /** Каталог для сайта: то же самое одним объектом. */
 export const CATALOG = {
   v: VERSION, qualities: QUALITIES, wear: WEAR, stats: STATS, slots: SLOTS, mainGrowth: MAIN_GROWTH, maxSubs: MAX_SUBS, upgrade: UPGRADE,
   items: ITEMS.map((x) => ({ ...x, pool: poolOf(x) })), cases: CASES, earn: EARN, invMax: INV_MAX, modStarRate: MOD_STAR_RATE,
+  market: MARKET, exrate: EXRATE,
 };
 
 /** Основной стат вещи с учётом качества, состояния и уровня (в процентах, до десятых). */
