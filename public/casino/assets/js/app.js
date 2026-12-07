@@ -275,26 +275,25 @@
     unmount() { if (offProf) offProf(); if (offAva) offAva(); offProf = offAva = null; },
   });
 
-  function encode(obj) {
-    const json = JSON.stringify(obj);
-    const bytes = new TextEncoder().encode(json);
-    let bin = '';
-    bytes.forEach((b) => (bin += String.fromCharCode(b)));
-    return 'NDN1:' + btoa(bin);
-  }
-  function decode(str) {
-    str = str.trim();
-    if (str.startsWith('{')) return JSON.parse(str);
-    const b64 = str.replace(/^NDN1:/, '').replace(/\s+/g, '');
-    const bin = atob(b64);
-    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes));
-  }
-  function exportSave() {
+  /* Код сохранения шифрует и проверяет сервер (POST /api/save/export и /api/save/import): исправить его руками нельзя.
+     Работает только с аккаунтом и только для своего аккаунта. */
+  const codeErr = (e) => ({
+    old_code: 'Это код старого формата — он больше не подходит. Сделай новый экспорт',
+    bad_code: 'Код не подходит. Проверь, что скопировал целиком и ничего не менял',
+    other_account: 'Это код другого аккаунта — загрузить можно только свой',
+    flagged: 'Модераторы проверяют твоё сохранение — экспорт пока недоступен',
+    no_api: 'Нет связи с сервером', unauthorized: 'Сначала войди в аккаунт',
+  }[e && e.code] || 'Не получилось. Попробуй ещё раз');
+  async function exportSave() {
+    if (!N.account.user) { N.toast('Экспорт работает с аккаунтом — войди в профиле'); N.account.openAuth(); return; }
     N.save(true);
-    const code = encode(S);
+    let code;
+    try {
+      await N.account.syncNow();
+      code = (await N.account.api('POST', 'save/export')).code;
+    } catch (e) { N.toast(codeErr(e), 'lose'); return; }
     N.sheet({
-      html: `<h2>Экспорт сохранения</h2><p>Скопируй код и сохрани где-нибудь. На другом устройстве вставь его в «Импорт».</p><textarea id="exp" readonly>${code}</textarea>`,
+      html: `<h2>Экспорт сохранения</h2><p>Скопируй код и сохрани где-нибудь — это резервная копия. Загрузить её можно только в этот же аккаунт.</p><textarea id="exp" readonly>${code}</textarea>`,
       actions: [
         { label: 'Закрыть' },
         {
@@ -311,24 +310,25 @@
     });
   }
   function importSave() {
+    if (!N.account.user) { N.toast('Импорт работает с аккаунтом — войди в профиле'); N.account.openAuth(); return; }
     N.sheet({
-      html: `<h2>Импорт сохранения</h2><p>Вставь код из экспорта. Текущий прогресс заменится.</p><textarea id="imp" placeholder="NDN1:…" autocomplete="off" spellcheck="false"></textarea>`,
+      html: `<h2>Импорт сохранения</h2><p>Вставь код из экспорта этого аккаунта. Текущий прогресс заменится.</p><textarea id="imp" placeholder="NDN2:…" autocomplete="off" spellcheck="false"></textarea>`,
       actions: [
         { label: 'Отмена' },
         {
           label: 'Загрузить', cls: 'btn-primary',
-          onClick(wrap) {
+          onClick(wrap) { (async () => {
             try {
-              const obj = decode($('#imp', wrap).value);
-              N.importRaw(obj);
+              const r = await N.account.api('POST', 'save/import', { code: $('#imp', wrap).value });
+              N.importRaw(r.save);
+              localStorage.setItem('ndn.sync.v1', JSON.stringify({ rev: r.rev, at: Date.now() }));
               location.hash = '#/profile';
               location.reload();
             } catch (e) {
-              N.toast('Код не подходит. Проверь, что скопировал целиком', 'lose');
+              N.toast(codeErr(e), 'lose');
               N.haptic('error');
             }
-            return false;
-          },
+          })(); return false; },
         },
       ],
     });

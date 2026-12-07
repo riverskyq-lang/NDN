@@ -199,6 +199,7 @@ export async function logMod(by, act, target, note = '') {
 const BOARD_TTL = 30e3;
 
 export async function putBoard(key, user) {
+  if (user.flag) { await board().delete(key); return; }  // подозрительное сохранение (guard.mjs) — в рейтинге не видно
   const save = user.save || {};
   const earned = num(save.tapper && save.tapper.earned);
   await board().setJSON(key, { name: user.name, balance: num(save.balance), earned, ...levelOf(earned), ava: user.ava || 0, at: Date.now() });

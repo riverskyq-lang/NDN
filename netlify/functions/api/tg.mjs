@@ -19,14 +19,19 @@
  *   ndn-purchases  ключ аккаунта → { list: [{ id, p, stars, at, tg, c?, r? }] } — c: когда забрано, r: когда возвращено
  *                  и монеты от модераторов: { id, p: 'coins', n, by, note?, stars: 0, at, c? } (queueGift)
  *   ndn-tg         t_<id Telegram> → { key, at }   (в документе аккаунта поле tg — тот же id)
+ *                  s_<id чата> → { at } — писал боту (подписан на новости), x_<id чата> → { at } — отписался (/stop)
+ * Рассылки: notifyMods(text) — модераторам с привязанным Telegram (подозрительные сохранения, guard.mjs);
+ * новости обновления — CHANGELOG в changelog.mjs, уходят один раз после деплоя (maybeBroadcast в роутере api.mjs).
  *   ndn-meta/stars → { total, list: [{ id, at, key, name, p, stars, tg, r? }] } — последние 300 покупок для модераторов
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { grantStar, revokeStar, invStore } from './inv.mjs';
 import { ITEMS as CATALOG_ITEMS, EXRATE, BP } from './catalog.mjs';
 import { season } from './bp.mjs';
+import { CHANGELOG } from './changelog.mjs';
 import {
   store, users, meta, json, fail, body, auth, sha, userKey, mutateJSON, newSession, avatarUrl, isModKey, ROOT_MODS, logMod,
+  loadMods, modKeys,
 } from './lib.mjs';
 
 const SITE = 'https://ndn-hub.netlify.app';
@@ -209,6 +214,8 @@ const TEXTS = {
   terms: 'Условия покупок за звёзды\n\n• За звёзды покупаются бонусы для шуточного казино НДН: мультитап в тапалке на время, уровни и эксклюзивные вещи котэка Хинаты, курс обмена ×2 и батлпасс.\n• Монеты казино ненастоящие: их нельзя вывести или обменять на деньги.\n• Покупка зачисляется на аккаунт сайта, с которого её сделали.\n• Если покупка не пришла — звёзды вернём (см. /paysupport).',
   paysupport: 'Помощь с оплатой\n\nОплатил, а покупка не пришла? Открой казино заново — оплаченное подтягивается при входе в аккаунт.\n\nНе помогло — напиши модераторам в чате НДН (riverskyq или vitaincc): время оплаты и что покупал. Проверим и вернём звёзды.\n\nВажно: поддержка Telegram и поддержка бота не помогают с покупками в этом боте — только мы.',
   support: 'Поддержка\n\nВопросы по сайту, казино и покупкам — модераторам в чате НДН: riverskyq или vitaincc.\nС оплатой — /paysupport, условия — /terms.',
+  stop: 'Готово: новости об обновлениях больше не придут.\nВернуть — /news',
+  news: 'Готово: новости об обновлениях сайта будут приходить сюда.\nОтписаться — /stop',
 };
 const openBtn = { inline_keyboard: [[{ text: 'Открыть НДН', web_app: { url: SITE + '/' } }]] };
 
@@ -276,10 +283,89 @@ async function webhook(req) {
   }
   if (msg && typeof msg.text === 'string' && msg.chat && msg.chat.type === 'private') {
     const cmd = (/^\/([a-z]+)/.exec(msg.text) || [])[1];
+    await subscribe(msg.chat.id, cmd).catch((e) => console.error('subscribe', e));
     const text = TEXTS[cmd] || TEXTS.start;
     return json({ method: 'sendMessage', chat_id: msg.chat.id, text, ...(cmd === 'start' || !TEXTS[cmd] ? { reply_markup: openBtn } : {}) });
   }
   return json({ ok: true });
+}
+
+/* ---------- рассылки ---------- */
+/** Кто писал боту — подписан на новости; /stop — отписка, /start и /news — снова подписка. */
+async function subscribe(chatId, cmd) {
+  const id = String(chatId).replace(/\D/g, '');
+  if (!id) return;
+  const st = links();
+  if (cmd === 'stop') { await Promise.all([st.delete('s_' + id), st.setJSON('x_' + id, { at: Date.now() })]); return; }
+  if (cmd === 'start' || cmd === 'news') await st.delete('x_' + id);
+  else if (await st.get('x_' + id)) return;              // отписался — обычные сообщения подписку не возвращают
+  await st.setJSON('s_' + id, { at: Date.now() }, { onlyIfNew: true });
+}
+/** Все, кому можно писать: писавшие боту и привязавшие Telegram, кроме отписавшихся. */
+async function audience() {
+  const st = links();
+  const ids = async (prefix) => (await st.list({ prefix })).blobs.map((b) => b.key.slice(prefix.length));
+  const [s, t, x] = await Promise.all([ids('s_'), ids('t_'), ids('x_')]);
+  const off = new Set(x);
+  return [...new Set([...s, ...t])].filter((id) => /^\d+$/.test(id) && !off.has(id));
+}
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Сообщение модераторам, у которых к аккаунту привязан Telegram. Ошибки не мешают делу. */
+export async function notifyMods(text) {
+  if (!token()) return 0;
+  const keys = [...modKeys(await loadMods())];
+  const docs = await Promise.all(keys.map((k) => users().get(k, { type: 'json' }).catch(() => null)));
+  let n = 0;
+  for (const u of docs) {
+    if (!u || !u.tg) continue;
+    try { await tgCall('sendMessage', { chat_id: u.tg, text, reply_markup: openBtn }); n++; } catch (e) { /* бот заблокирован — пропускаем */ }
+  }
+  return n;
+}
+let changelogDone = '';
+const NEWS_LEASE = 30e3, NEWS_BUDGET = 6e3, NEWS_STEP = 10;
+/** Новости обновления (changelog.mjs): один раз на id. Рассылка идёт кусками по ~6 с, пока очередь не опустеет:
+ *  ndn-meta/changelog → { id, left: [id чатов], sent, lease, done? }. Кто взял lease, тот и шлёт; оборвалось — через 30 с подхватит другой запрос. */
+export async function maybeBroadcast() {
+  const c = CHANGELOG;
+  if (!c.id || !c.text || changelogDone === c.id || !token()) return 0;
+  const now = Date.now();
+  let mine = false, fresh = false;
+  const doc = await mutateJSON(meta(), 'changelog', (cur) => {
+    mine = false; fresh = false;
+    if (cur && cur.id === c.id) {
+      if (cur.done || !(cur.left || []).length || now - (cur.lease || 0) < NEWS_LEASE) return undefined;
+      mine = true;
+      return { ...cur, lease: now };
+    }
+    mine = fresh = true;
+    return { id: c.id, at: now, left: null, sent: 0, lease: now };
+  }, { create: true });
+  if (doc && doc.id === c.id && (doc.done || (doc.left && !doc.left.length))) changelogDone = c.id;   // этот экземпляр функции больше не проверяет
+  if (!mine) return 0;
+  let left = doc.left;
+  if (fresh || !left) {
+    left = await audience();
+    await mutateJSON(meta(), 'changelog', (cur) => ({ ...cur, left, ...(left.length ? {} : { done: Date.now() }) }));
+  }
+  const text = `🆕 Обновление НДН\n\n${c.text}\n\nНе хочешь получать новости — /stop`;
+  let n = 0;
+  while (left.length && Date.now() - now < NEWS_BUDGET) {
+    const part = left.slice(0, NEWS_STEP);
+    for (const id of part) {
+      try { await tgCall('sendMessage', { chat_id: id, text, reply_markup: openBtn }); n++; } catch (e) { /* заблокировал бота */ }
+      await pause(40);                                     // не больше ~25 сообщений в секунду
+    }
+    left = left.slice(part.length);
+    const k = part.length, got = n;
+    await mutateJSON(meta(), 'changelog', (cur) => ({
+      ...cur, left: (cur.left || []).slice(k), sent: (cur.sent || 0) + got, lease: Date.now(),
+      ...((cur.left || []).length <= k ? { done: Date.now(), left: [] } : {}),
+    }));
+    n = 0;
+  }
+  if (!left.length) changelogDone = c.id;
+  return 1;
 }
 
 /* ---------- модераторам ---------- */
@@ -303,6 +389,7 @@ async function setup(req) {
     { command: 'paysupport', description: 'Помощь с оплатой' },
     { command: 'terms', description: 'Условия покупок' },
     { command: 'support', description: 'Поддержка' },
+    { command: 'stop', description: 'Не присылать новости' },
   ] });
   await run('Кнопка «НДН» в чате с ботом', 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'НДН', web_app: { url: SITE + '/' } } });
   await run('Описание', 'setMyShortDescription', { short_description: 'Хаб, лор и казино чата «Не для нью»' });

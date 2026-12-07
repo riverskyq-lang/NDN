@@ -395,9 +395,41 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   assert.equal((await call('POST', 'bp/buy', null, A)).data.error, 'bp_paid');
   await call('POST', 'tg/refund', { id: 'ch8' }, A);
   ia = (await call('GET', 'inv', null, A)).data.inv; assert.equal(ia.bp.paid, false);
+  // подписка на новости: кто написал боту — подписан, /stop — отписка, /news — снова
+  const say = (id, text) => hook({ update_id: 50 + id, message: { chat: { id, type: 'private' }, from: { id }, text } }, secret);
+  await say(9001, '/start'); await say(9002, 'привет'); await say(9003, '/start'); await say(9003, '/stop'); await say(9004, '/stop'); await say(9004, '/news');
+  const { store: st2 } = await import('../netlify/functions/api/lib.mjs');
+  const keysOf = async (prefix) => (await st2('ndn-tg').list({ prefix })).blobs.map((x) => x.key).filter((k) => /_900\d$/.test(k)).sort();
+  assert.deepEqual(await keysOf('s_'), ['s_9001', 's_9002', 's_9004']); assert.deepEqual(await keysOf('x_'), ['x_9003']);
+  await say(9003, 'ещё раз'); assert.deepEqual(await keysOf('x_'), ['x_9003']);           // обычное сообщение не подписывает обратно
+  // новости обновления: один раз на id, всем подписчикам и привязавшим Telegram, кроме отписавшихся
+  await call('POST', 'tg/link', { initData: initData(TGU) }, A);                          // 777001 привязан к riverskyq
+  const { CHANGELOG } = await import('../netlify/functions/api/changelog.mjs');
+  Object.assign(CHANGELOG, { id: 'test-1', text: 'Батлпасс и новые вещи' });
+  sent.length = 0;
+  await call('GET', 'health');
+  const news = sent.filter((x) => x.method === 'sendMessage' && String(x.body.text).includes('Батлпасс и новые вещи'));
+  const got = news.map((x) => String(x.body.chat_id));
+  for (const id of ['777001', '9001', '9002', '9004']) assert.ok(got.includes(id), id);
+  assert.ok(!got.includes('9003')); assert.equal(new Set(got).size, got.length);
+  assert.ok(news[0].body.text.includes('/stop'));
+  sent.length = 0;
+  await call('GET', 'health');
+  assert.equal(sent.filter((x) => x.method === 'sendMessage').length, 0);                 // второй раз не шлёт
+  Object.assign(CHANGELOG, { id: '', text: '' });
+  // подозрительное сохранение — модераторам с привязанным Telegram
+  sent.length = 0;
+  let sv = (await call('GET', 'save', null, A)).data;
+  assert.equal((await call('PUT', 'save', { save: { ...sv.save, balance: 9e14 }, rev: sv.rev, device: 'dev-a' }, A)).status, 200);
+  const warn = sent.filter((x) => x.method === 'sendMessage' && String(x.body.text).includes('Подозрительное сохранение'));
+  assert.equal(warn.length, 1); assert.equal(String(warn[0].body.chat_id), '777001'); assert.ok(warn[0].body.text.includes('riverskyq'));
+  const fk = (n) => call('GET', 'admin', null, A).then((r) => r.data.flags.find((x) => x.name === n).key);
+  await call('POST', 'admin/flag', { key: await fk('riverskyq'), act: 'rollback' }, A);
+  assert.equal((await call('GET', 'save', null, A)).data.save.balance, sv.save.balance);
+  await call('POST', 'tg/unlink', null, A);
   globalThis.fetch = realFetch;
   delete process.env.TG_BOT_TOKEN;
-  log('telegram: initData, link/login, invoices, webhook, claim once, refund, exchange rate ×2, battle pass');
+  log('telegram: initData, link/login, invoices, webhook, claim once, refund, exchange rate ×2, battle pass, news, moderator alerts');
 }
 
 // ---------- инвентарь Хинаты, кейсы, НДН коины ----------
@@ -645,6 +677,93 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   assert.equal((await call('POST', 'admin/delete-user', { name: 'seller1' }, A)).status, 200);
   assert.equal((await call('GET', 'market')).data.list.length, 0);
   log('market: access, bound/equipped/locked items, one buyer wins, fee burns, cancel, expiry, broken buys, limits, deleted seller');
+}
+
+// ---------- проверка правдоподобия сохранений (guard.mjs) ----------
+{
+  const { judge, GUARD } = await import('../netlify/functions/api/guard.mjs');
+  const st = (b, won = 0, wag = 0, earned = 0) => ({ balance: b, stats: { won, wagered: wag }, tapper: { earned } });
+  // игрой объясняется: выигрыши, доход тапалки, запас на бонусы
+  assert.equal(judge(st(1000), st(40e6)), null);                                   // меньше запаса
+  assert.equal(judge(st(1e9), st(5e9, 4e9, 1e8)), null);                            // выиграл 4 млрд при ставках 100 млн
+  assert.equal(judge(st(1e9, 0, 0, 1e10), st(5e9, 0, 0, 1e10)), null);              // в пределах половины заработанного тапалкой
+  assert.equal(judge(st(1e9), st(1e12), 0)?.why, 'balance');
+  assert.equal(judge(st(1e9), st(1e12), 1e12), null);                                // подарок модератора
+  assert.equal(judge(st(1000), st(2e8, 2e11, 1e7))?.why, 'wins');                    // выигрыши без ставок
+  assert.equal(judge(null, st(GUARD.floor * 2))?.why, 'balance');                    // гость с нарисованным балансом
+  const reg = async (name, save) => call('POST', 'register', { username: name, password: 'secret1', save });
+  // регистрация с нарисованным балансом — сразу под подозрением: нет в рейтинге, рынок и обмен закрыты
+  const C = (await reg('cheater1', { balance: 5e14, kotek: { lvl: 50 } })).data.token;
+  let lb = (await call('GET', 'leaderboard')).data;
+  assert.ok(!lb.byBalance.some((x) => x.name === 'cheater1'));
+  assert.equal((await call('POST', 'inv/exchange', { price: 1 }, C)).data.error, 'flagged');
+  assert.equal((await call('POST', 'inv/sync', null, C)).data.error, 'flagged');
+  assert.equal((await call('POST', 'market/sell', { u: 'x', price: 5 }, C)).data.error, 'flagged');
+  // честный игрок: обычный рост проходит, скачок ×1000 — отметка, прошлое сохранение в запасе
+  const H = (await reg('honest1', { balance: 1000 })).data.token;
+  let sv = (await call('GET', 'save', null, H)).data;
+  let r = await call('PUT', 'save', { save: { balance: 3e6, stats: { won: 5e6, wagered: 2e6 } }, rev: sv.rev, device: 'h' }, H);
+  assert.equal(r.status, 200);
+  r = await call('PUT', 'save', { save: { balance: 3e12, stats: { won: 5e6, wagered: 2e6 } }, rev: r.data.rev, device: 'h' }, H);
+  assert.equal(r.status, 200);                                                       // сохранение принято…
+  const fk = (n) => call('GET', 'admin', null, A).then((r) => r.data.flags.find((x) => x.name === n).key);
+  const adm2 = (await call('GET', 'admin', null, A)).data;                         // …но модератор его видит
+  assert.deepEqual(adm2.flags.map((x) => x.name).sort(), ['cheater1', 'honest1']);
+  assert.ok(!(await call('GET', 'leaderboard')).data.byBalance.some((x) => x.name === 'honest1'));
+  // дальше игрок сохраняется как обычно, отметка не теряет прошлое сохранение
+  r = await call('PUT', 'save', { save: { balance: 3e12 + 5, stats: { won: 5e6, wagered: 2e6 } }, rev: r.data.rev, device: 'h' }, H);
+  assert.equal(r.status, 200);
+  // не модератор разбирать не может
+  assert.equal((await call('POST', 'admin/flag', { key: 'x', act: 'ok' }, H)).status, 403);
+  // откат: вернулось сохранение до подозрительного, игрок снова в рейтинге
+  assert.equal((await call('POST', 'admin/flag', { key: await fk('honest1'), act: 'rollback' }, A)).status, 200);
+  sv = (await call('GET', 'save', null, H)).data;
+  assert.equal(sv.save.balance, 3e6); assert.equal(sv.device, 'rollback');
+  assert.ok((await call('GET', 'leaderboard')).data.byBalance.some((x) => x.name === 'honest1'));
+  // «всё нормально»: отметка снята, сохранение остаётся
+  assert.equal((await call('POST', 'admin/flag', { key: await fk('cheater1'), act: 'ok' }, A)).status, 200);
+  assert.equal((await call('GET', 'save', null, C)).data.save.balance, 5e14);
+  assert.equal((await call('GET', 'admin', null, A)).data.flags.length, 0);
+  const logs = (await call('GET', 'admin', null, A)).data.log.map((x) => x.act);
+  assert.ok(logs.includes('flag_ok') && logs.includes('flag_rollback'));
+  // подарок модератора поднимает баланс законно
+  const G = (await reg('gifted1', { balance: 1000 })).data.token;
+  await call('POST', 'admin/give', { name: 'gifted1', coins: 5e11 }, A);
+  await call('POST', 'shop/claim', { gifts: 1 }, G);
+  sv = (await call('GET', 'save', null, G)).data;
+  assert.equal((await call('PUT', 'save', { save: { balance: 5e11 + 1000 }, rev: sv.rev, device: 'g' }, G)).status, 200);
+  assert.ok(!(await call('GET', 'admin', null, A)).data.flags.some((x) => x.name === 'gifted1'));
+  log('save guard: soft limits, flagged hidden from rating, market/exchange/rewards closed, moderator ok/rollback, gifts allowed');
+}
+
+// ---------- код сохранения: шифрует сервер, подделать нельзя ----------
+{
+  process.env.SAVE_KEY = 'test-save-key';
+  const reg = async (name, balance) => (await call('POST', 'register', { username: name, password: 'secret1', save: { balance } })).data.token;
+  const X = await reg('coder1', 777), Y = await reg('coder2', 5);
+  assert.equal((await call('POST', 'save/export')).status, 401);
+  const code = (await call('POST', 'save/export', null, X)).data.code;
+  assert.ok(code.startsWith('NDN2:')); assert.ok(!code.includes('777'));
+  // в облаке что-то поменялось — импорт возвращает сохранение из кода и кладёт его в облако
+  await call('PUT', 'save', { save: { balance: 1 }, rev: 1, device: 'd' }, X);
+  let r = await call('POST', 'save/import', { code }, X);
+  assert.equal(r.status, 200); assert.equal(r.data.save.balance, 777); assert.equal(r.data.rev, 3);
+  assert.equal((await call('GET', 'save', null, X)).data.save.balance, 777);
+  // испорченный, старый и чужой код не проходят
+  const bad = code.slice(0, 20) + (code[20] === 'A' ? 'B' : 'A') + code.slice(21);
+  assert.equal((await call('POST', 'save/import', { code: bad }, X)).data.error, 'bad_code');
+  const old = 'NDN1:' + Buffer.from(JSON.stringify({ balance: 1e15 })).toString('base64');
+  assert.equal((await call('POST', 'save/import', { code: old }, X)).data.error, 'old_code');
+  assert.equal((await call('POST', 'save/import', { code: '{"balance":1e15}' }, X)).data.error, 'old_code');
+  assert.equal((await call('POST', 'save/import', { code: 'мусор' }, X)).data.error, 'bad_code');
+  assert.equal((await call('POST', 'save/import', { code }, Y)).data.error, 'other_account');
+  assert.equal((await call('GET', 'save', null, Y)).data.save.balance, 5);
+  // другой ключ на сервере — старые коды не подходят
+  process.env.SAVE_KEY = 'other-key';
+  assert.equal((await call('POST', 'save/import', { code }, X)).data.error, 'bad_code');
+  delete process.env.SAVE_KEY;
+  assert.equal((await call('POST', 'save/export', null, X)).data.error, 'no_key');
+  log('save code: server-encrypted export, own account only, tampered/old/foreign codes rejected');
 }
 
 // ---------- батлпасс, Кейс Хината+, открытие ×10 ----------

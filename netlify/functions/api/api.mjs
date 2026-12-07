@@ -9,21 +9,26 @@
  *   POST /api/password     (auth) { old, password }           → { ok, sessions } — остальные сессии закрываются
  *   GET  /api/save         (auth)                             → { name, rev, save, device, savedAt, ava, social, mod, shop: { pending, tg } }
  *   PUT  /api/save         (auth) { save, rev, device }       → { rev } | 409 { rev, save, device }
+ *   POST /api/save/export  (auth)                             → { code }       — зашифрованный сервером код сохранения из облака
+ *   POST /api/save/import  (auth) { code }                    → { save, rev }  — расшифровать свой код и положить в облако
  *   GET  /api/leaderboard  (auth — необязательно)             → { at, byBalance, byLevel, me }
  *   /api/rooms…            — см. rooms.mjs
  *   /api/inv…              — инвентарь Хинаты, кейсы, НДН коины — см. inv.mjs
  *   /api/comments…, /api/avatar…, /api/player, /api/admin/…, /api/suggestions — см. social.mjs
  */
-import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
+import { scrypt, randomBytes, timingSafeEqual, createHash, createHmac, createCipheriv, createDecipheriv } from 'node:crypto';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import {
   store, users, sessions, json, fail, ApiError, body, auth, sha, num, userKey, levelOf,
-  putBoard, loadBoard, avatarUrl, byBalanceSort, byLevelSort, mutateJSON, killSessions, isModKey, newSession,
+  putBoard, loadBoard, avatarUrl, byBalanceSort, byLevelSort, mutateJSON, killSessions, isModKey, newSession, dropBoardCache,
 } from './lib.mjs';
 import { roomsHandler } from './rooms.mjs';
 import { socialHandler, nameLock, clearNameLock, socialStats } from './social.mjs';
 import { tgHandler, shopState } from './tg.mjs';
 import { marketHandler } from './market.mjs';
 import { bpHandler } from './bp.mjs';
+import { check, flagText, indexFlag } from './guard.mjs';
+import { notifyMods, maybeBroadcast } from './tg.mjs';
 import { invHandler } from './inv.mjs';
 
 const NAME_RE = /^[A-Za-zА-Яа-яЁё0-9_.-]{3,20}$/;
@@ -83,9 +88,12 @@ async function register(req) {
   save.name = name;
   const now = Date.now();
   const user = { name, salt: salt.toString('hex'), hash: hash.toString('hex'), createdAt: now, rev: 1, savedAt: now, device: String(b.device || '').slice(0, 64), save };
+  const v = await check(key, null, 0, save);           // гость принёс сохранение, которое игрой не объяснить
+  if (v) user.flag = { ...v, at: now, prev: null, rev: 0 };
   const res = await users().setJSON(key, user, { onlyIfNew: true });
   if (!res.modified) return fail('taken', 409);
   await Promise.all([putBoard(key, user), clearNameLock(key)]);
+  if (user.flag) await reportFlag(key, name, user.flag);
   const token = await newSession(key, name, now);
   return json({ token, name, rev: 1 });
 }
@@ -164,21 +172,27 @@ async function putSave(req) {
   if (!save) return fail('bad_save', 400);
   const device = String(b.device || '').slice(0, 64);
   let u = a.user, etag = a.etag;
+  let v = u.flag ? null : await check(a.key, u.save, u.savedAt, save);
   // документ аккаунта могут менять и без сохранения (аватарка), поэтому при гонке перечитываем
   // и даём конфликт, только если прогресс правда записали с другого устройства
   for (let i = 0; i < 4; i++) {
     if (+b.rev !== u.rev && u.device !== device) return fail('conflict', 409, { rev: u.rev, save: u.save, device: u.device || '' });
     save.name = u.name;
     const next = { ...u, save, rev: u.rev + 1, savedAt: Date.now(), device };
+    // подозрительно: сохранение принимаем, но прошлое держим в запасе и зовём модераторов (guard.mjs)
+    const isNew = v && !u.flag;
+    if (isNew) next.flag = { ...v, at: Date.now(), prev: u.save || null, rev: u.rev };
     const res = await users().setJSON(a.key, next, { onlyIfMatch: etag });
     if (res.modified) {
       await putBoard(a.key, next);
+      if (isNew) await reportFlag(a.key, u.name, next.flag);
       return json({ rev: next.rev });
     }
     const fresh = await users().getWithMetadata(a.key, { type: 'json' });
     if (!fresh || !fresh.data) return fail('unauthorized', 401);
     u = fresh.data;
     etag = fresh.etag;
+    if (!u.flag && !v) v = await check(a.key, u.save, u.savedAt, save);
   }
   return fail('conflict', 409, { rev: u.rev, save: u.save, device: u.device || '' });
 }
@@ -205,10 +219,71 @@ async function leaderboard(req) {
   return json({ at: data.at, total: list.length, byBalance: byBalance.slice(0, 100).map(strip), byLevel: byLevel.slice(0, 100).map(strip), me });
 }
 
+/* ---------- код сохранения (экспорт / импорт) ----------
+   Код шифрует и проверяет только сервер (AES-256-GCM): подправить его руками нельзя — испорченный код не расшифруется.
+   Ключ — переменная окружения SAVE_KEY, а если её нет — выводится из TG_BOT_TOKEN (сменили токен — старые коды не подойдут).
+   Экспорт берёт сохранение из облака аккаунта, импорт кладёт его обратно туда же и только в тот же аккаунт.
+   Формат: NDN2:<base64url( iv 12 байт | tag 16 байт | зашифрованный deflate(JSON { k, at, save }) )>. */
+function codeKey() {
+  if (process.env.SAVE_KEY) return createHash('sha256').update(process.env.SAVE_KEY).digest();
+  if (process.env.TG_BOT_TOKEN) return createHmac('sha256', 'ndn-save-code').update(process.env.TG_BOT_TOKEN).digest();
+  if (process.env.NDN_STAND) return createHash('sha256').update('ndn-stand-save-key').digest();
+  return null;
+}
+async function exportCode(req) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  if (a.user.flag) return fail('flagged', 403);        // пока модератор не разобрался — иначе подкрученное переживёт откат
+  const key = codeKey();
+  if (!key) return fail('no_key', 503);
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  const data = deflateRawSync(JSON.stringify({ k: a.key, at: Date.now(), save: a.user.save || {} }));
+  const ct = Buffer.concat([c.update(data), c.final()]);
+  return json({ code: 'NDN2:' + Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64url') });
+}
+async function importCode(req) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  const key = codeKey();
+  if (!key) return fail('no_key', 503);
+  const b = await body(req);
+  const raw = String(b.code || '').trim().replace(/\s+/g, '');
+  if (!raw.startsWith('NDN2:')) return fail(raw.startsWith('NDN1:') || raw.startsWith('{') ? 'old_code' : 'bad_code', 400);
+  let p;
+  try {
+    const buf = Buffer.from(raw.slice(5), 'base64url');
+    const d = createDecipheriv('aes-256-gcm', key, buf.subarray(0, 12));
+    d.setAuthTag(buf.subarray(12, 28));
+    p = JSON.parse(inflateRawSync(Buffer.concat([d.update(buf.subarray(28)), d.final()]), { maxOutputLength: MAX_SAVE_CODE }).toString());
+  } catch {
+    return fail('bad_code', 400);
+  }
+  if (p.k !== a.key) return fail('other_account', 400);
+  const save = cleanSave(p.save);
+  if (!save) return fail('bad_code', 400);
+  const next = await mutateJSON(users(), a.key, (u) => ({ ...u, save, rev: u.rev + 1, savedAt: Date.now() }));
+  await putBoard(a.key, next);
+  return json({ save, rev: next.rev, at: p.at });
+}
+const MAX_SAVE_CODE = 2_000_000;
+
+/** Подозрительное сохранение: в список для меню модератора и сообщение модераторам в бота. */
+async function reportFlag(key, name, f) {
+  await Promise.all([
+    dropBoardCache().catch(() => {}),                    // сразу пропасть из рейтинга, а не через 30 с
+    indexFlag(key, name, f).catch((e) => console.error('indexFlag', e)),
+    notifyMods(flagText(name, f)).catch((e) => console.error('notifyMods', e)),
+  ]);
+}
+
 /* ---------- router ---------- */
 export default async (req, context) => {
   const route = new URL(req.url).pathname.replace(/^\/api\/?/, '').replace(/\/+$/, '');
   const m = req.method;
+  // новости обновления в бота — один раз после деплоя (changelog.mjs), не задерживая ответ, если можно
+  const news = maybeBroadcast().catch((e) => console.error('broadcast', e));
+  if (context && typeof context.waitUntil === 'function') context.waitUntil(news); else await news;
   try {
     if (route === 'rooms' || route.startsWith('rooms/')) return await roomsHandler(req, route);
     if (route === 'register' && m === 'POST') return await register(req);
@@ -218,6 +293,8 @@ export default async (req, context) => {
     if (route === 'password' && m === 'POST') return await changePassword(req, context);
     if (route === 'save' && m === 'GET') return await getSave(req);
     if (route === 'save' && m === 'PUT') return await putSave(req);
+    if (route === 'save/export' && m === 'POST') return await exportCode(req);
+    if (route === 'save/import' && m === 'POST') return await importCode(req);
     if (route === 'leaderboard' && m === 'GET') return await leaderboard(req);
     if (route === 'health') return json({ ok: true });
     if (route === 'shop' || route.startsWith('shop/') || route.startsWith('tg/')) return await tgHandler(req, route);

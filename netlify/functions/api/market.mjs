@@ -49,6 +49,7 @@ async function mutMarket(fn) {
 
 /** Можно ли торговать: котэк от MARKET.minLvl и аккаунт старше MARKET.minAgeDays (на стенде возраст не проверяем). */
 function access(a) {
+  if (a.user.flag) return { ok: false, why: 'flag' };      // подозрительное сохранение (guard.mjs) — пока модератор не разберётся
   const lvl = Number(a.user.save && a.user.save.kotek && a.user.save.kotek.lvl) || 0;
   const minAge = process.env.NDN_STAND ? 0 : MARKET.minAgeDays * 864e5;
   const age = Date.now() - (a.user.createdAt || Date.now());
@@ -58,7 +59,7 @@ function access(a) {
 }
 function mustAccess(a) {
   const r = access(a);
-  if (!r.ok) throw new ApiError(r.why === 'lvl' ? 'market_lvl' : 'market_age', 403, r);
+  if (!r.ok) throw new ApiError(r.why === 'flag' ? 'flagged' : r.why === 'lvl' ? 'market_lvl' : 'market_age', 403, r);
 }
 
 /** Средняя цена последних продаж по вещи и качеству: { 'вещь:качество': [средняя, сколько продаж] }. */

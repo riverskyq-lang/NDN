@@ -9,7 +9,8 @@
  *   DELETE /api/avatar          (auth)                 → { ava: null }
  *   GET    /api/avatar/KEY[?v=] → картинка
  *   GET    /api/player?name=N   → публичная статистика игрока (+ viewer — права смотрящего модератора)
- *   GET    /api/admin             (модератор)          → { me, mods, users, trash, log } — «Меню модератора»
+ *   GET    /api/admin             (модератор)          → { me, mods, users, trash, flags, log } — «Меню модератора»
+ *   POST   /api/admin/flag        (модератор) { key, act: 'ok' | 'rollback' }       — подозрительное сохранение (guard.mjs)
  *   POST   /api/admin/delete-user (модератор) { name } → { ok, removedComments } — аккаунт уходит в корзину на 14 дней
  *   POST   /api/admin/restore     (модератор) { key }  → { ok, name }   — вернуть аккаунт из корзины
  *   POST   /api/admin/promote     (модератор) { name } → { ok, next }   | 429 { next } — раз в сутки
@@ -28,6 +29,7 @@ import {
 import { invStore, outfitOf, kotekName } from './inv.mjs';
 import { queueGift } from './tg.mjs';
 import { dropListings } from './market.mjs';
+import { loadFlags, unindexFlag } from './guard.mjs';
 
 const DAY = 24 * 3600e3;
 export const COMMENT_COOLDOWN = 30 * DAY;   // один комментарий в 30 дней
@@ -470,7 +472,7 @@ async function adminOverview(req) {
   const [a, err] = await requireMod(req);
   if (err) return err;
   const roots = rootKeys();
-  const [boardData, trash, logDoc] = await Promise.all([loadBoard(true), loadTrash(), meta().get('modlog', { type: 'json' })]);
+  const [boardData, trash, logDoc, flags] = await Promise.all([loadBoard(true), loadTrash(), meta().get('modlog', { type: 'json' }), loadFlags()]);
   const mods = [
     ...ROOT_MODS.map((n) => ({ name: (boardData.list.find((x) => x.key === userKey(n)) || {}).name || n, root: true })),
     ...a.modDoc.list.filter((m) => !roots.has(m.key)).map((m) => ({ name: m.name, by: m.by, at: m.at, root: false })),
@@ -483,9 +485,37 @@ async function adminOverview(req) {
     mods,
     users: usersList,
     trash,
+    flags,
     log: ((logDoc && logDoc.list) || []).slice(0, 100),
     now: Date.now(),
   });
+}
+
+/* ---------- подозрительные сохранения (guard.mjs) ----------
+   ok — снять отметку (просто повезло); rollback — вернуть сохранение, которое было до подозрительного. */
+async function resolveFlag(req) {
+  const [a, err] = await requireMod(req);
+  if (err) return err;
+  const b = await body(req);
+  const key = String(b.key || '');
+  const act = b.act === 'rollback' ? 'rollback' : b.act === 'ok' ? 'ok' : '';
+  if (!key || !act) return fail('bad_request', 400);
+  let name = '';
+  const u = await mutateJSON(users(), key, (cur) => {
+    name = cur.name;
+    if (!cur.flag) return undefined;
+    const { flag, ...rest } = cur;
+    if (act === 'ok') return rest;
+    // откат: прошлое сохранение (у подозрительного с регистрации — чистый старт); другие устройства получат конфликт и подтянут его
+    const save = flag.prev || { balance: 1000, name: cur.name };
+    return { ...rest, save: { ...save, name: cur.name }, rev: cur.rev + 1, savedAt: Date.now(), device: 'rollback' };
+  });
+  await unindexFlag(key);
+  if (!u) return json({ ok: true, gone: true });
+  await putBoard(key, u);
+  await dropBoardCache();
+  await logMod(a.user.name, act === 'ok' ? 'flag_ok' : 'flag_rollback', name || key);
+  return json({ ok: true });
 }
 
 /* ---------- предложка ---------- */
@@ -541,6 +571,7 @@ export async function socialHandler(req, route, context) {
   if (route === 'admin/promote' && m === 'POST') return promote(req);
   if (route === 'admin/demote' && m === 'POST') return demote(req);
   if (route === 'admin/give' && m === 'POST') return giveCoins(req);
+  if (route === 'admin/flag' && m === 'POST') return resolveFlag(req);
   if (route === 'suggestions' && m === 'GET') return listSuggestions(req);
   if (route === 'suggestions' && m === 'POST') return postSuggestion(req, context);
   return null;

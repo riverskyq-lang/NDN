@@ -269,6 +269,7 @@ async function earn(a, b) {
 
 /** Обмен монет казино: сервер считает лимит и цену, монеты казино списывает сайт (они хранятся в его сохранении). */
 async function exchange(a) {
+  if (a.user && a.user.flag) return fail('flagged', 403);   // монеты под подозрением (guard.mjs)
   const e = EARN.exchange;
   const [doc, res] = await change(a, (d) => {
     const day = freshDay(d);
@@ -286,6 +287,7 @@ async function exchange(a) {
 
 /** Награды по облачному сохранению: НДН коины за уровни котэка и достижения, вещи за достижения. */
 async function sync(a) {
+  if (a.user && a.user.flag) return fail('flagged', 403);   // уровни и достижения из подозрительного сохранения не награждаем
   const save = (a.user && a.user.save) || {};
   const lvl = Math.max(1, Math.min(100, Math.floor(+(save.kotek && save.kotek.lvl)) || 1));
   const achIds = Object.keys((save.ach && typeof save.ach === 'object') ? save.ach : {}).filter((id) => /^[a-z0-9_]{1,24}$/.test(id)).slice(0, 200);

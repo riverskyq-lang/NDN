@@ -5,7 +5,7 @@
   const N = NDN;
   const { $, $$, short, esc, ic } = N;
 
-  const TABS = [['users', 'Игроки'], ['mods', 'Модеры'], ['trash', 'Корзина'], ['log', 'Журнал'], ['sug', 'Предложка']];
+  const TABS = [['users', 'Игроки'], ['flags', 'Подозрительные'], ['mods', 'Модеры'], ['trash', 'Корзина'], ['log', 'Журнал'], ['sug', 'Предложка']];
   const ACT = {
     comment_delete: 'удалил(а) комментарий',
     user_delete: 'удалил(а) аккаунт',
@@ -15,6 +15,8 @@
     bot_setup: 'подключил(а) бота',
     stars_refund: 'вернул(а) звёзды игроку',
     coins_give: 'выдал(а) монеты игроку',
+    flag_ok: 'снял(а) подозрение с игрока',
+    flag_rollback: 'откатил(а) сохранение игрока',
   };
   const PRODUCT = (p) => {
     let m = /^boost_(\d+)_(\d+)$/.exec(p);
@@ -103,6 +105,16 @@
           <span class="t">${esc(m.name)}<small>${m.root ? 'постоянный модератор' : `назначил(а) ${esc(m.by || '—')} · ${date(m.at)}`}</small></span>
           ${me.root && !m.root ? `<button class="btn btn-sm btn-glass" data-demote="${esc(m.name)}">Снять</button>` : ''}
         </div>`).join('')}</div>`;
+    } else if (tab === 'flags') {
+      const list = data.flags || [];
+      box.innerHTML = `<p class="mod-hint">Сохранения, где баланс вырос сильнее, чем объясняет игра (выигрыши, тапалка и запас на бонусы). Игрок пока скрыт из рейтинга, рынок и обмен ему закрыты.
+        «Всё нормально» — просто повезло. «Откатить» — вернуть сохранение, которое было до подозрительного.</p>
+        ${list.length ? `<div class="list glass">${list.map((x) => `<div class="row mod-log mod-flag">
+          <span class="t"><b>${esc(x.name)}</b> · ${x.why === 'wins' ? `выигрыши +${short(x.extra)} почти без ставок` : `баланс ${short(x.from)} → ${short(x.to)}`}
+            <small>игрой не объясняется +${short(x.extra)} · ${ago(x.at)}</small>
+            <span class="mod-flag__btns"><button class="btn btn-sm btn-glass" data-flag="ok" data-key="${esc(x.key)}" data-name="${esc(x.name)}">Всё нормально</button>
+            <button class="btn btn-sm btn-red" data-flag="rollback" data-key="${esc(x.key)}" data-name="${esc(x.name)}">Откатить</button></span></span>
+        </div>`).join('')}</div>` : '<div class="empty glass">Подозрительных сохранений нет</div>'}`;
     } else if (tab === 'trash') {
       box.innerHTML = `<p class="mod-hint">Удалённые аккаунты лежат здесь 14 дней: их можно вернуть вместе с прогрессом, аватаркой и комментариями. Потом ник освобождается.</p>
         ${data.trash.length ? `<div class="list glass">${data.trash.map((x) => `<div class="row">
@@ -181,6 +193,17 @@
       const ok = await N.confirm(`Вернуть ${rf.dataset.stars} ⭐ игроку ${esc(rf.dataset.name)}?`, 'Звёзды вернутся ему в Telegram. Если покупка ещё не пришла в казино, она уже не придёт.', 'Вернуть');
       if (!ok) return;
       try { await api('POST', 'tg/refund', { id: rf.dataset.refund }); N.toast('Звёзды возвращены', 'win'); stars = null; loadStars(); }
+      catch (ex) { N.toast(err(ex), 'lose long'); }
+      return;
+    }
+    const fl = e.target.closest('[data-flag]');
+    if (fl) {
+      const name = fl.dataset.name, back = fl.dataset.flag === 'rollback';
+      const ok = await N.confirm(back ? `Откатить сохранение ${esc(name)}?` : `Снять подозрение с ${esc(name)}?`,
+        back ? 'Вернётся прогресс, который был до подозрительного сохранения. Всё, что игрок накопил после, пропадёт.' : 'Игрок вернётся в рейтинг, рынок и обмен снова откроются.',
+        back ? 'Откатить' : 'Снять', back ? 'btn-red' : 'btn-primary');
+      if (!ok) return;
+      try { await api('POST', 'admin/flag', { key: fl.dataset.key, act: back ? 'rollback' : 'ok' }); N.toast(back ? `Сохранение <b>${esc(name)}</b> откачено` : `<b>${esc(name)}</b> снова в рейтинге`, 'win'); N.haptic('success'); load(); }
       catch (ex) { N.toast(err(ex), 'lose long'); }
       return;
     }
