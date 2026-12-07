@@ -67,7 +67,7 @@
   async function buy(product) {
     if (busy) return;
     if (!N.account.user) {
-      N.toast('Покупки за звёзды — только с аккаунтом: так они не потеряются');
+      N.toast('Покупки за звёзды только с аккаунтом, иначе они потеряются');
       N.account.openAuth('register');
       return;
     }
@@ -82,7 +82,7 @@
         N.toast('Оплачено ⭐ Зачисляем…', 'win');
         await claimSoon();
       } else if (status === 'external') {
-        N.toast('Счёт открылся в Telegram. Оплати и вернись сюда — покупка придёт сама', 'long');
+        N.toast('Счёт открылся в Telegram. Оплати и вернись сюда, покупка придёт сама', 'long');
       } else if (status === 'failed') {
         N.toast('Оплата не прошла', 'lose');
       }
@@ -148,7 +148,7 @@
       await new Promise((r) => setTimeout(r, i ? 1500 : 600));
       if (await claim()) return;
     }
-    N.toast('Оплата прошла, покупка придёт чуть позже — при следующем входе', 'long');
+    N.toast('Оплата прошла, покупка придёт при следующем входе', 'long');
   }
 
   /* ---------- окно мультитапа ---------- */

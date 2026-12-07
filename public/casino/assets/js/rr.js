@@ -42,7 +42,7 @@
         <div class="rr-cyl" id="rrW">${cylSvg()}</div>
         <div class="rr-bang" id="rrBang" hidden>БАХ!</div>
         <div class="rr-stats">
-          <div><span>Сейчас</span><b id="rrCur" class="num">—</b></div>
+          <div><span>Сейчас</span><b id="rrCur" class="num">×1.00</b></div>
           <div><span>Следующий щелчок</span><b id="rrNext" class="num"></b></div>
           <div><span>Шанс пережить</span><b id="rrChance" class="num"></b></div>
         </div>
@@ -64,11 +64,11 @@
     N.onRules(el, `<h2>Русская рулетка</h2>
       <p>В барабане 6 гнёзд. Выбери, сколько патронов зарядить, сделай ставку и крути барабан. Потом жми на курок.</p>
       <ul class="rules">
-        <li><b>Щелчок</b> (пусто) — множитель растёт, можно забрать выигрыш или рискнуть ещё.</li>
-        <li><b>Выстрел</b> — ставка сгорает.</li>
+        <li><b>Щелчок</b> (пусто): множитель растёт, можно забрать выигрыш или рискнуть ещё.</li>
+        <li><b>Выстрел</b>: ставка сгорает.</li>
         <li>Барабан между щелчками не крутится: с каждым пустым гнездом шанс следующего выстрела растёт.</li>
-        <li>Больше патронов — множители выше. Остались только заряженные гнёзда — выигрыш забирается сам.</li>
-        <li>Отдача 97%. Ушёл посреди раунда — выигрыш забирается сам, а если щелчков не было — ставка вернётся.</li>
+        <li>Чем больше патронов, тем выше множители. Если остались только заряженные гнёзда, выигрыш забирается сам.</li>
+        <li>Отдача 97%. Если уйти посреди раунда, выигрыш заберётся сам, а без щелчков ставка вернётся.</li>
       </ul>`);
     paint();
     ui();
@@ -100,15 +100,15 @@
     $$('#rrKs .chip', root).forEach((b) => { b.classList.toggle('on', +b.dataset.k === k); b.disabled = phase !== 'idle'; });
     const left = 6 - n;                      // гнёзд впереди (с текущим)
     const safe = 6 - k - n;                  // пустых впереди
-    $('#rrCur', root).textContent = n ? fmtX(multFor(k, n)) : '—';
-    $('#rrNext', root).textContent = safe > 0 ? fmtX(multFor(k, n + 1)) : '—';
+    $('#rrCur', root).textContent = n ? fmtX(multFor(k, n)) : '×1.00';
+    $('#rrNext', root).textContent = safe > 0 ? fmtX(multFor(k, n + 1)) : 'всё';
     $('#rrChance', root).textContent = safe > 0 ? Math.round((safe / left) * 100) + '%' : '0%';
     if (phase === 'idle') {
       main.innerHTML = `Крутить барабан<span class="sub">ставка ${fmt(bet.value)} · первый щелчок ${fmtX(multFor(k, 1))}</span>`;
       main.disabled = busy;
       cash.hidden = true;
     } else {
-      main.innerHTML = `Нажать на курок<span class="sub">${safe > 0 ? `${Math.round((safe / left) * 100)}% — и будет ${fmtX(multFor(k, n + 1))}` : ''}</span>`;
+      main.innerHTML = `Нажать на курок<span class="sub">${safe > 0 ? `шанс ${Math.round((safe / left) * 100)}% на ${fmtX(multFor(k, n + 1))}` : ''}</span>`;
       main.disabled = busy || safe <= 0;
       cash.hidden = !n;
       cash.innerHTML = n ? `Забрать<span class="sub">${fmt(Math.floor(stake * multFor(k, n)))}</span>` : '';

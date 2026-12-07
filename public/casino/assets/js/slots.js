@@ -55,7 +55,7 @@
           ${[0, 1, 2].map((i) => `<div class="reel"><div class="strip">${cur[i].map(cellHtml).join('')}</div></div>`).join('')}
           <svg class="paylines" id="paylines"></svg>
         </div>
-        <div class="result-line lose" id="sRes">5 линий · логотип заменяет любой символ</div>
+        <div class="result-line lose" id="sRes"></div>
       </div>
       <div class="play-row">
         <button class="btn btn-glass auto" id="sAuto">Авто</button>
@@ -213,8 +213,8 @@
         ${[7, 6, 5, 4, 3, 2, 1, 0].map((i) => `<div>${s(i)}<b>${fmtX(SYMS[i].pay)}</b></div>`).join('')}
       </div>
       <ul class="rules">
-        <li><b>Логотип — WILD</b>: заменяет любой символ, кроме фото.</li>
-        <li><b>Три фото на линии</b> — джекпот ×250.</li>
+        <li><b>Логотип</b> (WILD) заменяет любой символ, кроме фото.</li>
+        <li><b>Три фото на линии</b>: джекпот ×250.</li>
         <li>Теоретическая отдача ≈ 96%. Казино всё равно в плюсе.</li>
       </ul>`;
   }

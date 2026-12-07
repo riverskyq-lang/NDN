@@ -32,7 +32,7 @@
       <div class="crash-hist" id="cHist"></div>
       <div class="crash-box glass" id="cBox">
         <canvas id="cCv"></canvas>
-        <div class="crash-mult idle" id="cMult"><b>×1.00</b><span>Ставь и забирай, пока скейт не улетел</span></div>
+        <div class="crash-mult idle" id="cMult"><b>×1.00</b><span>&nbsp;</span></div>
       </div>
       <div class="play-row"><button class="btn btn-primary block btn-col" id="cBtn"></button></div>
       <div id="cBet" style="margin-top:12px"></div>
@@ -67,12 +67,12 @@
     }));
     $('#cBtn', el).addEventListener('click', onBtn);
     N.onRules(el, `<h2>Краш</h2>
-      <p>После ставки множитель начинает расти, а скейт — ехать. В любой момент можно забрать ставку × текущий множитель. Но в случайный момент скейт улетает — и всё, что не забрал, сгорает.</p>
+      <p>После ставки множитель начинает расти, а скейт едет. Забрать ставку × текущий множитель можно в любой момент. Но в случайный момент скейт улетает, и всё, что не забрал, сгорает.</p>
       <ul class="rules">
         <li><b>Автовывод</b> заберёт выигрыш сам, как только множитель дойдёт до заданного.</li>
         <li>Иногда краш бывает сразу на ×1.00. Се ля ви.</li>
-        <li>Шанс дожить до ×X ≈ 97% / X. Максимум — ×${CAP}.</li>
-        <li>Ушёл со страницы посреди раунда — забираешь по текущему множителю.</li>
+        <li>Шанс дожить до ×X ≈ 97% / X. Максимум ×${CAP}.</li>
+        <li>Если уйти со страницы посреди раунда, ставка заберётся по текущему множителю.</li>
       </ul>`);
     autoHint();
     renderHist();
@@ -201,10 +201,10 @@
       btn.innerHTML = `Ставка<span class="sub">${fmt(bet.value)}</span>`;
       bet.disable(false);
       $('#cAuto', root).disabled = false;
-      if (lastM <= 1.0001) { setMult(1); sub.textContent = 'Ставь и забирай, пока скейт не улетел'; draw(0, 1, ''); }
-      else sub.textContent = 'Следующий раунд — по кнопке';
+      if (lastM <= 1.0001) { setMult(1); sub.textContent = '\u00a0'; draw(0, 1, ''); }
+      else sub.textContent = '\u00a0';
     } else if (phase === 'run') {
-      sub.textContent = cashed ? `Забрано ${fmtX(cashMult)} · +${fmt(stake * cashMult)}` : autoAt ? `Автовывод на ${fmtX(autoAt)}` : 'Жми «Забрать» вовремя';
+      sub.textContent = cashed ? `Забрано ${fmtX(cashMult)} · +${fmt(stake * cashMult)}` : autoAt ? `Автовывод на ${fmtX(autoAt)}` : '\u00a0';
       if (cashed) {
         btn.className = 'btn btn-glass block btn-col';
         btn.disabled = true;

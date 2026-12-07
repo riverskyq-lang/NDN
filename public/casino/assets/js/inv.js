@@ -81,7 +81,7 @@
           : `Продано вещей: ${fresh.length} · ${ndn('ti')}<b>+${sum}</b>`, 'win long');
       }
     } else if (!seen) writeLS(SEEN_KEY, Date.now());
-    if (r.returned) N.toast(`С рынка вернулось вещей: ${r.returned} — срок лота вышел`, 'long');
+    if (r.returned) N.toast(`С рынка вернулось вещей: ${r.returned}, срок лота вышел`, 'long');
   }
   /** Запрос к инвентарю: ответ с inv сразу становится новым состоянием. quiet — не показывать ошибку. */
   async function call(path, b, { quiet = false } = {}) {
@@ -97,17 +97,17 @@
   function errText(e) {
     const need = e && e.data && e.data.need;
     const T = {
-      no_coins: `Не хватает ${need || ''} НДН коинов`, no_shards: `Не хватает ${need || ''} осколков`, inv_full: 'Инвентарь полон — разбери лишнее',
+      no_coins: `Не хватает ${need || ''} НДН коинов`, no_shards: `Не хватает ${need || ''} осколков`, inv_full: 'Инвентарь полон, разбери лишнее',
       case_limit: 'Этот кейс больше не открыть', max_lvl: 'Вещь уже прокачана до предела', equipped: 'Сначала сними вещь',
       locked: 'Вещь под замком', exchange_limit: 'Обмен на сегодня закончился',
-      listed: 'Вещь выставлена на рынок — сначала сними её с продажи', bound: 'Эту вещь нельзя продать',
+      listed: 'Вещь на рынке, сначала сними её с продажи', bound: 'Эту вещь нельзя продать',
       market_lvl: `Рынок открывается с ${(e && e.data && e.data.need) || 10} уровня котэка`,
       market_age: `Рынок откроется через ${(e && e.data && e.data.days) || 7} дн.: аккаунту нужна неделя`,
       market_mine: `Не больше ${(e && e.data && e.data.max) || 10} лотов сразу`, market_full: 'Рынок переполнен, попробуй позже',
-      bad_price: 'Цена — целое число НДН коинов', gone: 'Этот лот уже купили или сняли', own_lot: 'Это твой лот',
-      buy_limit: `Сегодня уже ${(e && e.data && e.data.max) || 10} покупок — завтра снова`, sold: 'Пока ты думал, лот купили',
-      flagged: 'Модераторы проверяют твоё сохранение — пока это недоступно',
-      no_ticket: 'Этот кейс открывается только бесплатно — из батлпасса', bad_slot: 'Выбери: окрас или одежда',
+      bad_price: 'Цена должна быть целым числом НДН коинов', gone: 'Этот лот уже купили или сняли', own_lot: 'Это твой лот',
+      buy_limit: `Сегодня уже ${(e && e.data && e.data.max) || 10} покупок, завтра снова`, sold: 'Пока ты думал, лот купили',
+      flagged: 'Модераторы проверяют твоё сохранение, пока это закрыто',
+      no_ticket: 'Этот кейс только из батлпасса', bad_slot: 'Выбери: окрас или одежда',
       bp_off: 'Сезон батлпасса ещё не начался', bp_paid: 'Платный батлпасс уже куплен', bp_nothing: 'Забирать пока нечего',
       bp_locked: 'Этот уровень ещё не открыт', bp_not_paid: 'Это награда платного батлпасса',
       bp_level_limit: `Купить можно не больше ${(e && e.data && e.data.max) || 10} уровней за сезон`, bp_max: 'Все уровни уже пройдены',
@@ -284,9 +284,9 @@
           <span class="iv-upbtn__t">${ic('up')}Прокачать до +${x.lvl + 1}${nextSub ? '<small>и подстат</small>' : ''}</span>
           <span class="iv-upbtn__c">${shard()}${c.shards}<i></i>${N.coin()}${short(c.coins)}</span>
         </button>`}
-      <p class="iv-have">У тебя ${shard()}<b>${fmt(inv.shards || 0)}</b> осколков. Перековка подстата — ${cat.upgrade.reroll}.</p>
+      <p class="iv-have">У тебя ${shard()}<b>${fmt(inv.shards || 0)}</b> осколков. Перековка подстата стоит ${cat.upgrade.reroll}.</p>
       ${canSell ? `<button class="btn btn-glass block iv-sell" data-a="sell">${ndn()} Продать на рынке</button>` : ''}
-      <button class="btn btn-glass block iv-dis" data-a="dis" ${on || x.lock ? 'disabled' : ''}>${on ? 'Надетое не разобрать' : x.lock ? 'Под замком — не разобрать' : `Разобрать на ${dismantleValue(x)} осколков`}</button>`;
+      <button class="btn btn-glass block iv-dis" data-a="dis" ${on || x.lock ? 'disabled' : ''}>${on ? 'Надетое не разобрать' : x.lock ? 'Под замком' : `Разобрать на ${dismantleValue(x)} осколков`}</button>`;
   }
   function openItem(u) {
     if (!inv || !cat || !inv.items.some((i) => i.u === u)) return;
@@ -326,7 +326,7 @@
             else if (a === 'dis') {
               const v = dismantleValue(x);
               const big = x.q >= 2 || x.lvl > 0 || it.bound;
-              if (big && !(await N.confirm(`Разобрать «${esc(it.name)}»?`, `${esc(qual(x.q).name)}${x.lvl ? ' +' + x.lvl : ''}. Вещь пропадёт, взамен — ${v} осколков. Вернуть нельзя.`, 'Разобрать'))) return;
+              if (big && !(await N.confirm(`Разобрать «${esc(it.name)}»?`, `${esc(qual(x.q).name)}${x.lvl ? ' +' + x.lvl : ''}. Вещь пропадёт, взамен ${v} осколков. Вернуть нельзя.`, 'Разобрать'))) return;
               const r = await call('inv/dismantle', { u });
               if (r) { close(null); N.haptic('success'); N.audio.coin(); N.toast(`${shard('ti')} <b>+${r.shards} осколков</b>`, 'win'); }
             }
@@ -343,7 +343,7 @@
   }
   async function upgrade(x, redraw) {
     const c = upCost(x.lvl);
-    if ((inv.shards || 0) < c.shards) { N.haptic('error'); N.toast(`Не хватает ${c.shards - (inv.shards || 0)} осколков — их дают за разбор вещей`, 'lose'); return; }
+    if ((inv.shards || 0) < c.shards) { N.haptic('error'); N.toast(`Не хватает ${c.shards - (inv.shards || 0)} осколков. Их дают за разбор вещей`, 'lose'); return; }
     if (S.balance < c.coins) { N.haptic('error'); N.toast(`Не хватает ${short(c.coins - S.balance)} монет`, 'lose'); return; }
     const before = x.m;
     const r = await call('inv/upgrade', { u: x.u });
@@ -366,7 +366,7 @@
     const [lo, hi] = cat.stats[sub[0]].sub, n = sub[2] || 1;
     if ((inv.shards || 0) < cat.upgrade.reroll) { N.haptic('error'); N.toast(`Перековка стоит ${cat.upgrade.reroll} осколков`, 'lose'); return; }
     const ok = await N.confirm(`Перековать «${esc(cat.stats[sub[0]].name)}»?`,
-      `Сейчас +${num1(sub[1])}%. Выпадет новое значение от ${num1(lo * n)} до ${num1(hi * n)}% — может стать и хуже. Цена: ${cat.upgrade.reroll} осколков.`, 'Перековать', 'btn-primary');
+      `Сейчас +${num1(sub[1])}%. Выпадет новое значение от ${num1(lo * n)} до ${num1(hi * n)}%, может стать и хуже. Цена: ${cat.upgrade.reroll} осколков.`, 'Перековать', 'btn-primary');
     if (!ok) return;
     const r = await call('inv/reroll', { u: x.u, i });
     if (!r) return;
@@ -434,14 +434,14 @@
       // у тех, кто покупал вещи в старом гардеробе без аккаунта, они перенесутся в инвентарь после регистрации
       const old = N.S.kotek && N.S.kotek.own && Object.keys(N.S.kotek.own).some((id) => item(id));
       link.innerHTML = `<div class="upg glass"><div class="em" style="--c:#4d8dff">${ndn()}</div><div class="t"><b>Нужен аккаунт</b>
-        <span>${old ? 'Твои старые вещи перенесутся в инвентарь, как только войдёшь или зарегистрируешься' : 'Вещи, кейсы и НДН коины хранятся на сервере — войди, чтобы их собирать'}</span></div><button class="buy" data-login>Войти</button></div>`;
+        <span>${old ? 'Твои старые вещи перенесутся в инвентарь, как только войдёшь или зарегистрируешься' : 'Войди, чтобы собирать вещи и коины'}</span></div><button class="buy" data-login>Войти</button></div>`;
       $('#ivGrid', el).innerHTML = '';
       $('#ivShards', el).innerHTML = '';
       $('#ivCount', el).textContent = '';
       return;
     }
     link.innerHTML = `<a class="upg glass iv-golink" href="#/cases"><div class="em" style="--c:#5aa8ff">${ic('case')}</div>
-      <div class="t"><b>Кейсы</b><span>${inv ? `${ndn()}${fmt(inv.coins)} НДН коинов — открой и собери наряд` : 'Новые окрасы и одежда'}</span></div>${ic('chev')}</a>`;
+      <div class="t"><b>Кейсы</b><span>${inv ? `${ndn()}${fmt(inv.coins)} НДН коинов` : 'Новые окрасы и одежда'}</span></div>${ic('chev')}</a>`;
     renderGrid(el);
   }
   function renderGrid(el) {
@@ -452,7 +452,7 @@
     list = list.sort(sort === 'q' ? (a, b) => b.q - a.q || b.lvl - a.lvl || b.m - a.m : (a, b) => b.at - a.at);
     grid.className = 'iv-grid';
     grid.innerHTML = list.length ? list.map((x) => itemCard(x)).join('')
-      : `<p class="iv-none">${inv.items.length ? 'Здесь пусто' : 'Пока пусто — <a href="#/cases">открой кейс</a>'}</p>`;
+      : `<p class="iv-none">${inv.items.length ? 'Здесь пусто' : 'Пока пусто. <a href="#/cases">Открыть кейс</a>'}</p>`;
     $('#ivCount', el).textContent = `${inv.items.length} / ${cat.invMax}`;
     $('#ivShards', el).innerHTML = `${shard()}<b>${fmt(inv.shards || 0)}</b><span>осколков</span>`;
   }

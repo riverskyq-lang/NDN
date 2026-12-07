@@ -225,7 +225,7 @@ export function durakStart(room) {
   room.g = g;
   const bet = room.settings.bet;
   for (const p of seats) ledger(room, p, room.round, { stake: bet });
-  log(room, `Раздача. Козырь — ${'♠♥♦♣'[SUITS.indexOf(g.ts)]}`);
+  log(room, `Раздача. Козырь ${'♠♥♦♣'[SUITS.indexOf(g.ts)]}`);
 }
 
 function durakEndBout(room, taken) {
@@ -266,7 +266,7 @@ function durakFinish(room, loser) {
     else pay = p === loser ? 0 : Math.floor((bet * n) / (n - 1));
     ledger(room, p, room.round, { payout: pay });
   }
-  log(room, loser ? `Дурак — ${nameOf(room, loser)}` : 'Ничья: все вышли одновременно');
+  log(room, loser ? `Дурак: ${nameOf(room, loser)}` : 'Ничья: все вышли одновременно');
 }
 
 function durakCheck(room) {
@@ -353,7 +353,7 @@ export function durakTick(room) {
   let changed = false;
   // АФК-игрок становится ботом, вернулся — снова человек
   for (const p of room.players) {
-    if (!p.bot && t - (p.seen || 0) > AFK_AFTER && g.hands[p.id]) { p.bot = true; p.afk = true; changed = true; log(room, `${p.name} отошёл — играет кот`); }
+    if (!p.bot && t - (p.seen || 0) > AFK_AFTER && g.hands[p.id]) { p.bot = true; p.afk = true; changed = true; log(room, `${p.name} отошёл, играет кот`); }
   }
   if (t >= g.deadline) {
     if (!g.table.length) durakAct(room, g.att, { type: 'play', card: cheapest(g.hands[g.att], g.ts) });

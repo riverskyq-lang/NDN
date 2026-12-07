@@ -13,12 +13,12 @@
   const beats = (a, b, ts) => (a[1] === b[1] && rv(a) > rv(b)) || (a[1] === ts && b[1] !== ts);
   const DECK_STYLES = [['classic', 'Классика'], ['night', 'Ночь'], ['ndn', 'НДН']];
   const ERR = {
-    no_room: 'Стол не найден — возможно, все разошлись',
+    no_room: 'Стол не найден, наверное, все разошлись',
     room_full: 'За столом нет мест',
-    in_progress: 'Партия уже идёт — подожди конца',
+    in_progress: 'Партия уже идёт, подожди конца',
     not_your_turn: 'Сейчас не твой ход',
     host_only: 'Это может только хозяин стола',
-    need_players: 'Нужно хотя бы 2 игрока — добавь кота',
+    need_players: 'Нужно хотя бы 2 игрока, добавь кота',
     table_full: 'Больше подкидывать нельзя',
     bad_card: 'Такую карту подкинуть нельзя',
     cant_beat: 'Этой картой не побить',
@@ -55,8 +55,7 @@
     if (c.game === 'bj') {
       return `
         <div class="field-label"><span>Колод в шузе</span></div>
-        <div class="seg" data-set="decks">${[1, 2, 6].map((n) => `<button data-v="${n}" class="${c.decks === n ? 'on' : ''}">${n}</button>`).join('')}</div>
-        <p class="hint">Дилер останавливается на 17, блэкджек платит 3:2. До 5 игроков за столом, ставки — в начале каждой раздачи.</p>`;
+        <div class="seg" data-set="decks">${[1, 2, 6].map((n) => `<button data-v="${n}" class="${c.decks === n ? 'on' : ''}">${n}</button>`).join('')}</div>`;
     }
     const cap = c.deck === 24 ? 4 : 6;
     if (c.max > cap) c.max = cap;
@@ -66,8 +65,7 @@
       <div class="field-label" style="margin-top:12px"><span>Игроков максимум</span></div>
       <div class="seg" data-set="max">${[2, 3, 4, 5, 6].filter((n) => n <= cap).map((n) => `<button data-v="${n}" class="${c.max === n ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="field-label" style="margin-top:12px"><span>Ставка с каждого</span></div>
-      <div class="seg" data-set="bet">${[0, 100, 500, 1000, 5000].map((n) => `<button data-v="${n}" class="${c.bet === n ? 'on' : ''}">${n ? short(n) : 'без'}</button>`).join('')}</div>
-      <p class="hint">Подкидной. Дурак отдаёт ставку, банк делят остальные. Свободные места можно занять котами-ботами.</p>`;
+      <div class="seg" data-set="bet">${[0, 100, 500, 1000, 5000].map((n) => `<button data-v="${n}" class="${c.bet === n ? 'on' : ''}">${n ? short(n) : 'без'}</button>`).join('')}</div>`;
   }
 
   function lobbyRender() {
@@ -90,7 +88,7 @@
         ? rows.map((x) => `
           <a class="row btn-row" href="#/room/${x.code}">
             ${N.ico(x.game === 'bj' ? 'cards' : 'fan', x.game === 'bj' ? '#32d74b' : '#4fd1e8', 'ic')}
-            <span class="t">${GAME[x.game]} · ${esc(x.host || '—')}<small>${x.game === 'bj' ? `${x.settings.decks} кол.` : `${x.settings.deck} карт · ставка ${x.settings.bet ? short(x.settings.bet) : 'без'}`} · код ${x.code}</small></span>
+            <span class="t">${GAME[x.game]} · ${esc(x.host || 'без хозяина')}<small>${x.game === 'bj' ? `${x.settings.decks} кол.` : `${x.settings.deck} карт · ставка ${x.settings.bet ? short(x.settings.bet) : 'без'}`} · код ${x.code}</small></span>
             <span class="r">${x.n}/${x.max}<small>мест</small></span>
           </a>`).join('')
         : '<div class="empty">Открытых столов нет. Создай свой и позови друзей</div>';
@@ -111,7 +109,7 @@
         ${N.head('Карты')}
         ${!N.account.user ? `
           <div class="acc-card glass">${N.ico('users', '#7aa2ff', 'acc-ic')}
-            <div class="t"><b>Нужен аккаунт</b><span>Карты — онлайн: соперники видят твой ник, а сервер честно раздаёт.</span></div></div>
+            <div class="t"><b>Нужен аккаунт</b><span>Играешь с живыми людьми под своим ником</span></div></div>
           <div class="acc-actions"><button class="btn btn-glass" data-auth="login">Войти</button><button class="btn btn-primary" data-auth="register">Создать аккаунт</button></div>` : ''}
         <div class="seg big-seg" id="cgSeg"></div>
         <div class="panel glass">
@@ -130,10 +128,12 @@
         </div>`;
       N.onRules(el, `<h2>Карты</h2>
         <ul class="rules">
-          <li><b>Блэкджек</b>: набери больше дилера, но не больше 21. Туз — 1 или 11, картинки — 10. Блэкджек (туз + десятка) платит 3:2. «Удвоить» — ставка ×2 и ровно одна карта.</li>
-          <li><b>Дурак</b> (подкидной): отбивайся старшей картой той же масти или козырем. Подкидывать можно карты тех же достоинств, что уже на столе. Последний с картами — дурак.</li>
+          <li><b>Блэкджек</b>: набери больше дилера, но не больше 21. Туз считается за 1 или 11, картинки за 10. Блэкджек (туз + десятка) платит 3:2. «Удвоить»: ставка ×2 и ровно одна карта.</li>
+          <li>Дилер останавливается на 17. За столом до 5 игроков, ставки делают в начале каждой раздачи.</li>
+          <li><b>Дурак</b> (подкидной): отбивайся старшей картой той же масти или козырем. Подкидывать можно карты тех же достоинств, что уже на столе. Последний с картами остаётся дураком.</li>
+          <li>Дурак отдаёт ставку, банк делят остальные. Свободные места можно занять котами-ботами.</li>
           <li>Колоды для дурака: 24 карты (с девяток), 36 (с шестёрок) или 52.</li>
-          <li>На ход даётся 25–30 секунд. Ушёл посреди партии в дурака — за тебя доиграет кот.</li>
+          <li>На ход даётся от 25 до 30 секунд. Если уйти посреди партии в дурака, за тебя доиграет кот.</li>
         </ul>`);
       el.addEventListener('click', async (e) => {
         const a = e.target.closest('[data-auth]');
@@ -150,7 +150,7 @@
         e.preventDefault();
         const code = $('#cgCodeIn', el).value.toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (code.length === 4) location.hash = '#/room/' + code;
-        else N.toast('Код — 4 символа');
+        else N.toast('В коде 4 символа');
       });
       lobbyRender();
       loadOpen();
@@ -314,7 +314,7 @@
     const inGame = room && ((room.game === 'durak' && room.phase === 'playing' && room.durak && room.durak.hand && room.durak.hand.length) ||
       (room.game === 'bj' && room.phase === 'playing' && room.bj.seats[room.me]));
     if (inGame) {
-      const ok = await N.confirm('Уйти из-за стола?', room.game === 'durak' ? 'Партия идёт. За тебя доиграет кот, а ставка останется на столе.' : 'Раздача идёт — твоя рука доиграется автоматически («хватит»).', 'Уйти');
+      const ok = await N.confirm('Уйти из-за стола?', room.game === 'durak' ? 'Партия идёт. За тебя доиграет кот, а ставка останется на столе.' : 'Раздача идёт, твоя рука доиграется сама («хватит»).', 'Уйти');
       if (!ok) return;
     }
     const g = room ? room.game : 'durak';
@@ -324,7 +324,7 @@
 
   async function share() {
     const url = location.origin + location.pathname + '#/room/' + code;
-    const text = `Садись за стол «${room ? GAME[room.game] : 'Карты'}» в «Не для нью» — код ${code}`;
+    const text = `Садись за стол «${room ? GAME[room.game] : 'Карты'}» в «Не для нью», код ${code}`;
     N.haptic('light');
     if (navigator.share) { try { await navigator.share({ title: 'Не для нью', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(url); N.toast('Ссылка на стол скопирована'); } catch (e) { N.toast(`Код стола: <b>${code}</b>`); }
@@ -382,7 +382,7 @@
     const ph = room.phase;
     let status = '', dl = 0, total = 1;
     if (ph === 'betting') {
-      status = mine ? 'Ставка принята — ждём остальных' : 'Делай ставку';
+      status = mine ? 'Ставка принята, ждём остальных' : 'Делай ставку';
       if (g.betDeadline) { dl = g.betDeadline; total = 12e3; }
     } else if (ph === 'playing') {
       status = g.turn === me ? 'Твой ход' : `Ходит ${esc(nameOf(g.turn))}`;
@@ -390,7 +390,7 @@
     } else if (ph === 'done') {
       if (mine) {
         const r = mine.res;
-        status = r === 'bj' ? `Блэкджек! +${fmt(mine.payout)}` : r === 'win' ? `Победа · +${fmt(mine.payout)}` : r === 'push' ? 'Ничья — ставка вернулась' : 'Дилер забрал ставку';
+        status = r === 'bj' ? `Блэкджек! +${fmt(mine.payout)}` : r === 'win' ? `Победа · +${fmt(mine.payout)}` : r === 'push' ? 'Ничья, ставка вернулась' : 'Дилер забрал ставку';
       } else status = `У дилера ${g.dealerTotal > 21 ? 'перебор' : g.dealerTotal}`;
       dl = g.doneAt; total = 7e3;
     }
@@ -416,7 +416,7 @@
           <div class="mini-hand">${s && s.hand.length ? s.hand.map((c) => card(c, 'mini')).join('') : ''}</div>
           ${s && s.hand.length ? `<b class="total sm">${s.total}</b>` : ''}
         </div>`;
-      }).join('')}</div>` : `<p class="hint center">Один за столом — играй против дилера или позови друзей кнопкой вверху.</p>`}`;
+      }).join('')}</div>` : `<p class="hint center">Ты один за столом</p>`}`;
 
     // управление
     if (ph === 'betting' && !mine) {
@@ -464,7 +464,7 @@
         const myLed = (room.ledger || []).find((x) => x.r === room.round);
         const delta = myLed ? myLed.payout - myLed.stake : 0;
         result = `<div class="result-banner ${d.loser === me ? 'bad' : 'good'}">
-          ${d.draw ? '<b>Ничья</b><span>Все вышли одновременно</span>' : d.loser === me ? '<b>Ты дурак</b><span>Бывает. Реванш?</span>' : `<b>Дурак — ${esc(nameOf(d.loser))}</b><span>Ты не дурак!</span>`}
+          ${d.draw ? '<b>Ничья</b><span>Все вышли одновременно</span>' : d.loser === me ? '<b>Ты дурак</b><span>Бывает</span>' : `<b>Дурак: ${esc(nameOf(d.loser))}</b><span>Ты не дурак!</span>`}
           ${myLed && myLed.stake ? `<em class="${delta >= 0 ? 'c-green' : 'c-red'}">${delta >= 0 ? '+' : '−'}${short(Math.abs(delta))}</em>` : ''}
         </div>`;
       }
@@ -476,7 +476,7 @@
           </div>`).join('')}
           ${Array.from({ length: Math.max(0, room.settings.max - room.players.length) }, () => `<div class="row free"><span class="ava empty"></span><span class="t">Свободное место</span></div>`).join('')}
         </div>
-        <p class="hint center">${isHost ? 'Позови друзей кнопкой вверху или добавь котов-ботов, потом жми «Начать».' : 'Ждём, пока хозяин стола начнёт игру.'}</p>`;
+        ${isHost ? '' : '<p class="hint center">Ждём, пока хозяин стола начнёт игру.</p>'}`;
       const full = room.players.length >= room.settings.max;
       if (isHost) {
         setCtrl(`host${room.players.length}${room.phase}`, `<div class="act-row">
@@ -495,22 +495,22 @@
     const allBeaten = d.table.length && st.und.length === 0;
     const iOut = !st.hand.length && !d.deck;
     let status;
-    if (iOut) status = 'Ты вышел — ждём конца партии';
-    else if (st.isDef) status = d.taking ? 'Берёшь — сейчас подкинут' : st.und.length ? (st.playable.size ? 'Отбивайся' : 'Нечем крыть — бери') : 'Отбился — ждём «бито»';
-    else if (!d.table.length) status = d.att === me ? 'Твой ход — заходи' : `Заходит ${esc(nameOf(d.att))}`;
+    if (iOut) status = 'Ты вышел, ждём конца партии';
+    else if (st.isDef) status = d.taking ? 'Берёшь, сейчас подкинут' : st.und.length ? (st.playable.size ? 'Отбивайся' : 'Нечем крыть, бери') : 'Отбился, ждём «бито»';
+    else if (!d.table.length) status = d.att === me ? 'Твой ход, заходи' : `Заходит ${esc(nameOf(d.att))}`;
     else if (d.passed.includes(me)) status = 'Ты спасовал';
-    else if (d.taking) status = st.playable.size ? 'Соперник берёт — можно подкинуть' : 'Соперник берёт';
+    else if (d.taking) status = st.playable.size ? 'Соперник берёт, можно подкинуть' : 'Соперник берёт';
     else if (allBeaten) status = st.playable.size ? 'Подкинь или жми «Бито»' : 'Жми «Бито»';
     else status = `Отбивается ${esc(nameOf(d.def))}`;
     const myTurnish = st.playable.size > 0 || (st.isDef && st.und.length && !d.taking);
 
     body.innerHTML = `
       <div class="opps">${order.map((id) => {
-        const p = room.players.find((x) => x.id === id) || { id, name: '—' };
+        const p = room.players.find((x) => x.id === id) || { id, name: '?' };
         const r = role(id);
         return `<div class="opp ${id === d.def ? 'def' : ''} ${id === d.att ? 'att' : ''} ${p.online ? '' : 'off'}">
           ${ava(p)}<b>${esc(p.name)}</b>
-          <span class="opp-cards">${d.counts[id] ? `<i class="pc back mini"></i>${d.counts[id]}` : '—'}</span>
+          <span class="opp-cards">${d.counts[id] ? `<i class="pc back mini"></i>${d.counts[id]}` : '0'}</span>
           ${r ? `<span class="role">${r}</span>` : ''}
         </div>`;
       }).join('')}</div>

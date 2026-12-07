@@ -26,8 +26,8 @@
   const setStatus = (s) => { status = s; subs.forEach((f) => { try { f(s); } catch (e) {} }); };
 
   const ERR = {
-    bad_name: 'Ник: 3–20 символов — буквы, цифры, «_», «.» или «-»',
-    bad_password: 'Пароль — минимум 6 символов',
+    bad_name: 'Ник от 3 до 20 символов: буквы, цифры, «_», «.» или «-»',
+    bad_password: 'Пароль от 6 символов',
     taken: 'Такой ник уже занят',
     bad_credentials: 'Неверный ник или пароль',
     no_api: 'Сервер аккаунтов недоступен: сайт задеплоен без функций',
@@ -59,7 +59,7 @@
   const dateLong = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
   const errText = (e) => {
     if (e && e.code === 'name_locked' && e.data && e.data.until) return `Этот ник недавно удалили. Он освободится ${dateLong(e.data.until)}`;
-    if (e && e.code === 'promote_soon' && e.data && e.data.next) return `Назначать модераторов можно раз в сутки — снова через ${inHours(e.data.next)}`;
+    if (e && e.code === 'promote_soon' && e.data && e.data.next) return `Назначать модераторов можно раз в сутки, снова через ${inHours(e.data.next)}`;
     if (e && e.code === 'login_limit' && e.data && e.data.next) return `Слишком много неверных паролей. Попробуй через ${inHours(e.data.next)}`;
     return ERR[e && e.code] || 'Что-то пошло не так';
   };
@@ -143,7 +143,7 @@
     writeLS(SYNC_KEY, null);
     sync = { rev: 0, at: 0 };
     setStatus('guest');
-    N.toast('Сессия истекла — войди снова, прогресс в облаке цел', 'lose long');
+    N.toast('Сессия истекла. Войди снова, прогресс в облаке цел', 'lose long');
   }
 
   async function pull() {
@@ -271,7 +271,7 @@
   }
 
   async function logoutAll() {
-    const ok = await N.confirm('Выйти на всех устройствах?', 'Аккаунт выйдет везде, и здесь тоже. Прогресс сохранится в облаке — потом просто войди снова.', 'Выйти везде');
+    const ok = await N.confirm('Выйти на всех устройствах?', 'Аккаунт выйдет везде, и здесь тоже. Прогресс останется в облаке.', 'Выйти везде');
     if (!ok) return;
     await push(true);
     try { await api('POST', 'logout-all', null, { timeout: 15000 }); }
@@ -312,7 +312,7 @@
           go.textContent = m === 'login' ? 'Войти' : 'Создать аккаунт';
           pass.setAttribute('autocomplete', m === 'login' ? 'current-password' : 'new-password');
           $('#aNote', wrap).textContent = m === 'login'
-            ? (hasGuestProgress() ? 'Гостевой прогресс на этом устройстве заменится прогрессом аккаунта. Хочешь его сохранить — лучше создай новый аккаунт.' : 'Прогресс аккаунта загрузится на это устройство.')
+            ? (hasGuestProgress() ? 'Гостевой прогресс на этом устройстве заменится прогрессом аккаунта. Чтобы его сохранить, лучше создай новый аккаунт.' : 'Прогресс аккаунта загрузится на это устройство.')
             : 'Ник будет виден в общем рейтинге и под комментариями в хабе. Текущий прогресс перенесётся в аккаунт, и войти можно будет с любого устройства.';
           err.textContent = '';
         };
@@ -345,8 +345,8 @@
   /* ---------- карточка аккаунта для профиля ---------- */
   function statusText() {
     if (status === 'syncing') return 'Синхронизация…';
-    if (status === 'error') return 'Нет связи — прогресс сохранён на устройстве';
-    if (status === 'offline') return 'Сервер недоступен — прогресс сохранён на устройстве';
+    if (status === 'error') return 'Нет связи, прогресс сохранён здесь';
+    if (status === 'offline') return 'Сервер недоступен, прогресс сохранён здесь';
     if (sync.at) {
       const s = Math.floor((Date.now() - sync.at) / 1000);
       return 'В облаке · ' + (s < 60 ? 'только что' : s < 3600 ? Math.floor(s / 60) + ' мин назад' : Math.floor(s / 3600) + ' ч назад');
@@ -423,7 +423,7 @@
     if (!auth) {
       me.innerHTML = `<div class="acc-card glass">
           ${N.ico('trophy', '#ffb340', 'acc-ic')}
-          <div class="t"><b>Тебя пока нет в рейтинге</b><span>Создай аккаунт — баланс и уровень появятся здесь, а прогресс будет на всех устройствах.</span></div>
+          <div class="t"><b>Тебя пока нет в рейтинге</b><span>С аккаунтом ты появишься здесь, а прогресс будет на всех устройствах.</span></div>
         </div>
         <div class="acc-actions"><button class="btn btn-glass" data-auth="login">Войти</button><button class="btn btn-primary" data-auth="register">Создать аккаунт</button></div>`;
     } else if (lbData && lbData.me) {
@@ -438,8 +438,8 @@
     if (!lbData) return;
     if (lbData.error) { list.innerHTML = `<div class="empty">${lbData.error}</div>`; foot.textContent = ''; return; }
     const arr = lbMode === 'balance' ? lbData.byBalance : lbData.byLevel;
-    list.innerHTML = arr.length ? arr.map(lbRow).join('') : '<div class="empty">Пока пусто. Стань первым!</div>';
-    foot.textContent = `Игроков: ${lbData.total}. Нажми на игрока, чтобы посмотреть его статистику. Обновляется раз в 30 секунд.`;
+    list.innerHTML = arr.length ? arr.map(lbRow).join('') : '<div class="empty">Пока никого</div>';
+    foot.textContent = `Игроков: ${lbData.total}`;
   }
   async function lbLoad() {
     if (lbLoading) return;
@@ -491,7 +491,7 @@
       ['Выиграно', short(st.won)],
       ['Итог казино', `<span class="${net >= 0 ? 'c-green' : 'c-red'}">${net >= 0 ? '+' : '−'}${short(Math.abs(net))}</span>`],
       ['Лучший выигрыш', short(st.bestWin)],
-      ['Макс. множитель', st.bestMult ? N.fmtX(st.bestMult) : '—'],
+      ['Макс. множитель', st.bestMult ? N.fmtX(st.bestMult) : 'нет'],
       ['Тапов', N.fmt(p.tapper.taps)],
       ['Заработано тапалкой', short(p.tapper.earned)],
       ['Доход в час', '+' + short(N.tapper.rateOf ? N.tapper.rateOf(p.tapper.cards) : 0)],
@@ -526,9 +526,9 @@
           return `<div class="row"><span class="t">${GAME_NAME[g] || esc(g)}<small>${N.fmt(x.n)} ${x.n % 10 === 1 && x.n % 100 !== 11 ? 'ставка' : [2, 3, 4].includes(x.n % 10) && ![12, 13, 14].includes(x.n % 100) ? 'ставки' : 'ставок'}</small></span>
             <span class="r ${pr > 0 ? 'c-green' : pr < 0 ? 'muted' : ''}">${pr > 0 ? '+' : pr < 0 ? '−' : ''}${short(Math.abs(pr))}</span></div>`;
         }).join('')}</div>` : ''}
-      ${canBan || canGive ? `<div class="pl-mod"><p>${canBan ? 'Ты модератор. Можно выдать игроку монеты, назначить его модератором (раз в сутки) или удалить аккаунт. Удалённый аккаунт 14 дней лежит в корзине «Меню модератора» — оттуда его можно вернуть.' : 'Ты модератор: можно выдать монеты.'}</p>
+      ${canBan || canGive ? `<div class="pl-mod"><p>${canBan ? 'Ты модератор. Можно выдать игроку монеты, назначить его модератором (раз в сутки) или удалить аккаунт. Удалённый аккаунт 14 дней лежит в корзине «Меню модератора», оттуда его можно вернуть.' : 'Ты модератор, можешь выдать монеты.'}</p>
         ${canGive ? `<button class="btn btn-glass block pl-give" type="button" data-give>${ic('coin')} Выдать монеты</button>` : ''}
-        ${canBan ? `<button class="btn btn-glass block" type="button" data-promote ${promoteWait ? 'disabled' : ''} style="margin-top:8px">${promoteWait ? `Назначить модератора — через ${inHours(promoteWait)}` : 'Сделать модератором'}</button>
+        ${canBan ? `<button class="btn btn-glass block" type="button" data-promote ${promoteWait ? 'disabled' : ''} style="margin-top:8px">${promoteWait ? `Назначить модератора через ${inHours(promoteWait)}` : 'Сделать модератором'}</button>
         <button class="btn btn-red block" type="button" data-ban style="margin-top:8px">Удалить аккаунт</button>` : ''}</div>` : ''}`;
   }
 
@@ -601,7 +601,7 @@
   async function uploadAvatar(file) {
     if (!file) return;
     if (!/^image\//.test(file.type)) { N.toast('Это не картинка', 'lose'); return; }
-    if (file.size > AVA_MAX) { N.toast(`Файл весит ${(file.size / 1048576).toFixed(1).replace('.', ',')} МБ — нужен до 1 МБ`, 'lose long'); return; }
+    if (file.size > AVA_MAX) { N.toast(`Файл весит ${(file.size / 1048576).toFixed(1).replace('.', ',')} МБ, а можно до 1 МБ`, 'lose long'); return; }
     let data;
     try { data = await avatarData(file); } catch (e) { N.toast('Не получилось открыть картинку', 'lose'); return; }
     try {
@@ -619,7 +619,7 @@
     if (!auth) { N.toast('Аватарку можно поставить после входа в аккаунт'); openAuth('register'); return; }
     const has = !!auth.ava;
     N.sheet({
-      html: `<h2>Аватарка</h2><p>Её видно всем: в рейтинге, за карточными столами и под комментариями в хабе. Файл — до 1 МБ.</p>
+      html: `<h2>Аватарка</h2><p>Её видно всем: в рейтинге, за карточными столами и под комментариями в хабе. Файл до 1 МБ.</p>
         <label class="btn btn-primary block ava-pick">Выбрать фото<input type="file" accept="image/*" hidden></label>
         ${has ? '<button class="btn btn-glass block ava-drop" type="button" style="margin-top:10px">Убрать фото</button>' : ''}`,
       actions: [{ label: 'Отмена' }],

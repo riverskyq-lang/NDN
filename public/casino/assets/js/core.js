@@ -181,7 +181,7 @@
   }
   function placeBet(game, amount) {
     amount = Math.floor(amount);
-    if (!(amount >= MIN_BET)) { haptic('error'); toast(`Минимальная ставка — ${MIN_BET}`); return false; }
+    if (!(amount >= MIN_BET)) { haptic('error'); toast(`Минимальная ставка ${MIN_BET}`); return false; }
     if (amount > S.balance) { broke(); return false; }
     S.balance -= amount;
     const st = S.stats;

@@ -14,7 +14,7 @@
 
   const CARDS = [
     { id: 'wine', i: 'wine', col: '#ffcf6b', name: 'Бокал белого', d: 'Для храбрости перед ставкой', c: 100, p: 40, lvl: 1 },
-    { id: 'nails', i: 'polish', col: '#ff6b9a', name: 'Чёрный маникюр', d: 'Тапать стильно — тапать больше', c: 300, p: 100, lvl: 1 },
+    { id: 'nails', i: 'polish', col: '#ff6b9a', name: 'Чёрный маникюр', d: 'Стильно тапаешь, больше тапаешь', c: 300, p: 100, lvl: 1 },
     { id: 'lamp', i: 'bulb', col: '#ffb340', name: 'Лампа-абажур', d: 'Тёплый свет, тёплый доход', c: 800, p: 240, lvl: 2 },
     { id: 'camera', i: 'camera', col: '#7aa2ff', name: 'Беззеркалка', d: 'Контент сам себя не снимет', c: 2000, p: 550, lvl: 3 },
     { id: 'mic', i: 'mic', col: '#a07bff', name: 'Петличка', d: 'Чтобы все слышали, как ты выиграл', c: 5000, p: 1200, lvl: 5 },
@@ -22,7 +22,7 @@
     { id: 'table', i: 'dish', col: '#32d74b', name: 'Столик на террасе', d: 'Лучшее место. Всегда твоё', c: 30000, p: 6000, lvl: 9 },
     { id: 'alarm', i: 'siren', col: '#ff5a4f', name: 'Сигнализация 24h', d: 'Охраняет твои фантики', c: 75000, p: 14000, lvl: 12 },
     { id: 'trip', i: 'plane', col: '#5bc0ff', name: 'Тур по Испании', d: 'Ужин на узкой улочке', c: 200000, p: 34000, lvl: 15 },
-    { id: 'franchise', i: 'skate', col: '#ffd27a', name: 'Франшиза «Не для нью»', d: 'Теперь ты — система', c: 1e6, p: 150000, lvl: 20 },
+    { id: 'franchise', i: 'skate', col: '#ffd27a', name: 'Франшиза «Не для нью»', d: 'Теперь ты система', c: 1e6, p: 150000, lvl: 20 },
   ];
 
   function nice(n) {
@@ -126,7 +126,7 @@
     N.sheet({
       html: `${N.bigIco('skate', '#ffb340')}
         <h2 class="center">Пока тебя не было</h2>
-        <p class="center">Твой бизнес заработал <b class="c-green">+${fmt(gained)}</b> за ${N.dur(Math.min(dt, OFFLINE_CAP))}.${dt > OFFLINE_CAP ? '<br>Копится максимум 3 часа — заходи чаще.' : ''}</p>`,
+        <p class="center">Твой бизнес заработал <b class="c-green">+${fmt(gained)}</b> за ${N.dur(Math.min(dt, OFFLINE_CAP))}.${dt > OFFLINE_CAP ? '<br>Копится максимум 3 часа, заходи чаще.' : ''}</p>`,
       actions: [{ label: 'Забрать', cls: 'btn-primary', value: true }],
     }).then(() => {
       offlineShown = false;
@@ -142,6 +142,7 @@
   function mount(el) {
     root = el;
     el.innerHTML = `
+      ${N.head('Тапалка')}
       <div class="tap-head">
         <div class="tstat glass"><span>За тап</span><b class="c-amber" id="tPow"></b></div>
         <div class="tstat glass"><span>До уровня</span><b id="tNext"></b></div>
@@ -172,8 +173,10 @@
         <button data-t="income" class="${tab === 'income' ? 'on' : ''}">Доход в час</button>
         <button data-t="tap" class="${tab === 'tap' ? 'on' : ''}">Тапы и энергия</button>
       </div>
-      <div class="upg-list" id="upgList"></div>
-      <p class="footnote">Тап стоит 1 энергию и приносит тем больше, чем выше доход в час и мультитап: пока тапаешь, это примерно вдвое быстрее пассивного дохода. Пассивный доход капает, даже когда ты в слотах, офлайн копится до 3 часов. Сытый котэк добавляет к доходу и тапам.</p>`;
+      <div class="upg-list" id="upgList"></div>`;
+    N.onRules(el, `<h2>Тапалка</h2>
+      <p>Тап стоит 1 энергию и приносит тем больше, чем выше доход в час и мультитап. Пока тапаешь, это примерно вдвое быстрее пассивного дохода.</p>
+      <p>Пассивный доход капает, даже когда ты в слотах, а офлайн копится до 3 часов. Сытый котэк добавляет к доходу и тапам.</p>`);
 
     const target = $('#tapTarget', el);
     target.addEventListener('pointerdown', onTap);
@@ -231,7 +234,7 @@
     } else {
       $('#tLvlBar', root).style.width = '100%';
       $('#tLvlP', root).textContent = 'MAX';
-      $('#tNext', root).textContent = '—';
+      $('#tNext', root).textContent = 'MAX';
     }
   }
   function updateLive() {
@@ -405,7 +408,7 @@
   }
   function nope(cost) {
     N.haptic('error');
-    N.toast(`Не хватает ${short(cost - S.balance)} — тапай дальше`, 'lose');
+    N.toast(`Не хватает ${short(cost - S.balance)}, тапай дальше`, 'lose');
   }
 
   // доход в час по чужим карточкам (для статистики других игроков в рейтинге)

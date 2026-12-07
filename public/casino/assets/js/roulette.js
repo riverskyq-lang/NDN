@@ -72,7 +72,7 @@
     el.innerHTML = `${N.head('Рулетка')}
       <div class="rl-top glass">
         <div class="rl-wheel" id="rlW">${wheelSvg()}</div>
-        <div class="rl-res"><b id="rlNum" class="num">—</b><span id="rlMsg">Сделай ставку</span></div>
+        <div class="rl-res"><b id="rlNum" class="num">&nbsp;</b><span id="rlMsg">&nbsp;</span></div>
         <div class="rl-hist" id="rlHist"></div>
       </div>
       <div class="play-row rl-actions">
@@ -100,13 +100,13 @@
     });
     $('#rlSpin', el).addEventListener('click', spin);
     N.onRules(el, `<h2>Европейская рулетка</h2>
-      <p>37 чисел: от 1 до 36 и одно зеро. Выбери номинал фишки и нажимай на поле — фишки складываются. Потом «Крутить».</p>
+      <p>37 чисел: от 1 до 36 и одно зеро. Выбери номинал фишки и ставь на поле, фишки складываются. Потом «Крутить».</p>
       <ul class="rules">
-        <li><b>Число</b> — выплата ×36 (35 к 1).</li>
-        <li><b>Дюжина</b> (1–12, 13–24, 25–36) и <b>колонка</b> («2 к 1») — ×3.</li>
-        <li><b>Красное/чёрное, чёт/нечет, 1–18/19–36</b> — ×2. Зеро их не выигрывает.</li>
+        <li><b>Число</b>: ×36 (35 к 1).</li>
+        <li><b>Дюжина</b> (1–12, 13–24, 25–36) и <b>колонка</b> («2 к 1»): ×3.</li>
+        <li><b>Красное/чёрное, чёт/нечет, 1–18/19–36</b>: ×2. При зеро проигрывают.</li>
         <li>«Повторить» ставит фишки прошлого раунда, «Отменить» убирает последнюю фишку.</li>
-        <li>Преимущество казино — 2,7%. Сытый котэк с удачей чуть увеличивает выплаты.</li>
+        <li>Преимущество казино 2,7%. Сытый котэк с удачей чуть увеличивает выплаты.</li>
       </ul>`);
     setWheel(wheelA);
     renderHist();
@@ -122,7 +122,7 @@
 
   function place(k) {
     const v = bet.value;
-    if (total() + v > S.balance) { N.haptic('error'); N.toast(`На счету ${short(S.balance)} — больше не поставить`, 'lose'); return; }
+    if (total() + v > S.balance) { N.haptic('error'); N.toast(`На счету ${short(S.balance)}, больше не поставить`, 'lose'); return; }
     chips[k] = (chips[k] || 0) + v;
     undo.push({ k, v });
     N.haptic('light'); N.audio.click();
@@ -139,7 +139,7 @@
     });
     const t = total();
     const btn = $('#rlSpin', root);
-    btn.innerHTML = spinning ? 'Крутится…' : t ? `Крутить<span class="sub">ставка ${fmt(t)}</span>` : 'Поставь фишки на поле';
+    btn.innerHTML = spinning ? 'Крутится…' : t ? `Крутить<span class="sub">ставка ${fmt(t)}</span>` : 'Нет ставок';
     btn.disabled = spinning || !t;
     $('#rlUndo', root).disabled = spinning || !undo.length;
     $('#rlClear', root).disabled = spinning || !t;

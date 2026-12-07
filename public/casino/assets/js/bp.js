@@ -164,9 +164,9 @@
       const text = k === 'ndn' ? `${fmt(sum)} НДН коинов` : k === 'shards' ? `${fmt(sum)} осколков`
         : k === 'case' ? `${v === 'plus' ? 'Кейс Хината+' : 'Кейс Хинаты'}${x}`
         : k === 'item' ? `${(I().item(v) || {}).name || 'вещь'} (${I().qual(q || 0).name})${x}`
-        : k === 'hours' ? (coins ? `${fmt(coins)} монет казино — ${sum} ч дохода` : `монеты за ${sum} ч дохода`)
+        : k === 'hours' ? (coins ? `${fmt(coins)} монет казино (${sum} ч дохода)` : `монеты за ${sum} ч дохода`)
         : k === 'feed' ? `корм: +${24 * sum} ч сытости`
-        : k === 'boost' ? `мультитап ×${v[0]} — ${min} мин`
+        : k === 'boost' ? `мультитап ×${v[0]} на ${min} мин`
         : k === 'kotek' ? `+${sum} ${sum === 1 ? 'уровень' : 'уровня'} котэка` : textOf(r);
       return { r, text };
     });
@@ -189,7 +189,7 @@
   function autoGot(list) {
     const coins = applyRewards(list.filter((x) => !x.srv));
     N.audio.big(); N.haptic('success');
-    gotSheet(`Сезон ${list[0].s} закончился — награды пришли сами`, list.map((x) => [x.k, x.v, x.q]), coins);
+    gotSheet(`Сезон ${list[0].s} закончился, награды пришли сами`, list.map((x) => [x.k, x.v, x.q]), coins);
   }
   let claiming = false;
   async function claim(t, l) {
@@ -230,9 +230,9 @@
     N.sheet({
       html: `${N.bigIco('ticket', '#ffd27a')}<h2 class="center">Платный батлпасс · сезон ${m.n}</h2>
         <ul class="bp-perks">
-          <li>${ic('case')}<span><b>${cnt('case', 'basic')} Кейсов Хинаты и ${cnt('case', 'plus')} Кейса Хината+</b> — сверх бесплатной линии</span></li>
-          <li>${ic('check')}<span><b>Ещё ${C.elite} задания каждый день</b> — уровни растут быстрее</span></li>
-          <li>${ic('gift')}<span><b>Эпический «${esc((I().item('zhmerch') || {}).name || 'Мерч Жанульки')}»</b> на ${C.levels}-м уровне — его можно продать на рынке</span></li>
+          <li>${ic('case')}<span><b>${cnt('case', 'basic')} Кейсов Хинаты и ${cnt('case', 'plus')} Кейса Хината+</b> сверх бесплатной линии</span></li>
+          <li>${ic('check')}<span><b>Ещё ${C.elite} задания каждый день</b>, уровни растут быстрее</span></li>
+          <li>${ic('gift')}<span><b>Эпический «${esc((I().item('zhmerch') || {}).name || 'Мерч Жанульки')}»</b> на ${C.levels}-м уровне, его можно продать на рынке</span></li>
           <li>${ic('cat')}<span><b>+1 уровень котэка</b>, бусты тапалки, монеты и осколки</span></li>
           <li>${I().ndn()}<span><b>Возврат ${Math.round((refund / C.ndn) * 100)}%:</b> ${refund} НДН коинов за уровни</span></li>
         </ul>
@@ -250,7 +250,7 @@
           if (I().state.coins < C.ndn) { N.haptic('error'); N.toast(`Не хватает ${C.ndn - I().state.coins} НДН коинов`, 'lose'); return; }
           close(null);
           const r = await I().call('bp/buy');
-          if (r) { N.audio.big(); N.haptic('success'); N.fx.burst(innerWidth / 2, innerHeight * 0.35, 140); N.toast('Платный батлпасс открыт — забирай награды', 'win long'); }
+          if (r) { N.audio.big(); N.haptic('success'); N.fx.burst(innerWidth / 2, innerHeight * 0.35, 140); N.toast('Платный батлпасс открыт, забирай награды', 'win long'); }
         });
       },
     });
@@ -258,7 +258,7 @@
   async function buyLevel() {
     const C = cfg(), m = me();
     if (!m) return;
-    const ok = await N.confirm('Купить уровень?', `+1 уровень за ${C.buyLevel.ndn} НДН коинов. За сезон — не больше ${C.buyLevel.max}, осталось ${C.buyLevel.max - (m.lb || 0)}.`, 'Купить', 'btn-primary');
+    const ok = await N.confirm('Купить уровень?', `+1 уровень за ${C.buyLevel.ndn} НДН коинов. За сезон не больше ${C.buyLevel.max}, осталось ${C.buyLevel.max - (m.lb || 0)}.`, 'Купить', 'btn-primary');
     if (!ok) return;
     const r = await I().call('bp/level');
     if (r) { N.haptic('success'); N.audio.coin(); }
@@ -269,14 +269,14 @@
     N.haptic('light');
     N.sheet({
       html: `${N.bigIco('ticket', '#ffd27a')}<h2 class="center">Батлпасс</h2>
-        <p>Сезон длится ${C.days} дней, в нём ${C.levels} уровней по ${C.xp} опыта. Опыт — за заход в игру (+${C.login} раз в день),
+        <p>Сезон длится ${C.days} дней, в нём ${C.levels} уровней по ${C.xp} опыта. Опыт дают за заход в игру (+${C.login} раз в день),
           задания дня (+${C.taskXp}) и задания сезона (+${C.seasonXp}). Задания дня одни на всех и меняются в полночь по Киеву.</p>
-        <p><b>Бесплатная линия</b> — у всех: каждые 10 уровней Кейс Хинаты, на ${C.levels}-м — Кейс Хината+.</p>
-        <p><b>Платная линия</b> — ${C.stars} звёзд или ${C.ndn} НДН коинов: ещё кейсы (на 10, 35, 45 и 50-м — Хината+), ещё ${C.elite} задания в день,
+        <p><b>Бесплатная линия</b> есть у всех: каждые 10 уровней Кейс Хинаты, на ${C.levels}-м Кейс Хината+.</p>
+        <p><b>Платная линия</b> за ${C.stars} звёзд или ${C.ndn} НДН коинов: ещё кейсы (на 10, 35, 45 и 50-м Хината+), ещё ${C.elite} задания в день,
           уровень котэка, эпический «Мерч Жанульки» (продаётся) и возврат 80% цены НДН коинами каждые 5 уровней.</p>
-        <p><b>Кейс Хината+</b> — только из пасса: обычных вещей нет, Легендарная выпадает в 7 раз чаще, а окрас или одежду выбираешь сам.</p>
-        <p>Пропустил дни — докупи уровень за ${C.buyLevel.ndn} НДН коинов (до ${C.buyLevel.max} за сезон). После ${C.levels}-го уровня
-          каждые ${C.after.xp} опыта дают ${C.after.ndn} НДН коинов. Не забранные награды не сгорают: придут сами, когда начнётся новый сезон.</p>`,
+        <p><b>Кейс Хината+</b> только из пасса: обычных вещей нет, Легендарная выпадает в 7 раз чаще, а окрас или одежду выбираешь сам.</p>
+        <p>Пропустил дни, докупи уровень за ${C.buyLevel.ndn} НДН коинов (до ${C.buyLevel.max} за сезон). После ${C.levels}-го уровня
+          каждые ${C.after.xp} опыта дают ${C.after.ndn} НДН коинов. Опыт за задания приходит сам, а награды уровней забираешь на этой вкладке. Не забранные не сгорают и придут сами, когда начнётся новый сезон.</p>`,
       actions: [{ label: 'Понятно', cls: 'btn-primary' }],
     });
   }
@@ -320,7 +320,7 @@
     N.haptic('light');
     const list = cfg().lines[t][+l].map(textOf).join(' + ');
     if (t === 'p' && !m.paid) { buySheet(); return; }
-    if (+l > m.lvl) N.toast(`${esc(list)} — на ${l}-м уровне`);
+    if (+l > m.lvl) N.toast(`${esc(list)}: на ${l}-м уровне`);
     else N.toast(`Уже забрано: ${esc(list)}`);
   }
   function render() {
@@ -383,7 +383,7 @@
       cols += `<div class="bp-col${l <= m.lvl ? ' on' : ''}${l === m.lvl + 1 ? ' next' : ''}" data-l="${l}">${cell('f', l)}<span class="bp-node"><b>${l}</b></span>${cell('p', l)}</div>`;
     }
     box.innerHTML = `<div class="bp-trackwrap"><div class="bp-labels"><span>Бесплатно</span><span></span><span>${m.paid ? 'Платно' : `Платно ${ic('lock')}`}</span></div>
-      <div class="bp-track">${cols}<div class="bp-col bp-end"><span class="bp-end__t">${ic('trophy')}<b>после ${C.levels}-го</b><small>каждые ${C.after.xp} опыта — ${C.after.ndn} НДН коинов</small></span></div></div></div>`;
+      <div class="bp-track">${cols}<div class="bp-col bp-end"><span class="bp-end__t">${ic('trophy')}<b>после ${C.levels}-го</b><small>${C.after.ndn} НДН коинов за каждые ${C.after.xp} опыта</small></span></div></div></div>`;
     const tr = $('.bp-track', box);
     if (first) {
       first = false;
@@ -411,12 +411,11 @@
       <div class="bp-tasks glass">
         ${taskRow({ t: 'Зайти в игру', n: 1, c: 'login' }, C.login, m.login, false, false)}
         ${m.tasks.daily.map((id) => taskRow(T[id], C.taskXp, m.dd.includes(id), false, false)).join('')}
-        <div class="bp-elite">${ic('starf')} ${m.paid ? 'Для платного пасса' : 'Для платного пасса — откроются после покупки'}</div>
+        <div class="bp-elite">${ic('starf')} ${m.paid ? 'Для платного пасса' : 'Для платного пасса, откроются после покупки'}</div>
         ${m.tasks.elite.map((id) => taskRow(T[id], C.taskXp, m.paid && m.dd.includes(id), !m.paid, false)).join('')}
       </div>
       <h2 class="section-title bp-h">Задания сезона <small>${sDone} из ${C.season.length}</small></h2>
-      <div class="bp-tasks glass">${C.season.map((t) => taskRow(t, C.seasonXp, m.sd.includes(t.id), false, true)).join('')}</div>
-      <p class="footnote">Опыт за задания приходит сам, награды уровней забирай здесь. Не забранное придёт само, когда начнётся новый сезон.</p>`;
+      <div class="bp-tasks glass">${C.season.map((t) => taskRow(t, C.seasonXp, m.sd.includes(t.id), false, true)).join('')}</div>`;
   }
 
   /* ---------- плашка в лобби ---------- */
@@ -447,7 +446,7 @@
     const fresh = [...b.dd.filter((x) => !a.dd.includes(x)), ...b.sd.filter((x) => !a.sd.includes(x))];
     for (const id of fresh.slice(0, 2)) if (T[id]) N.toast(`${ic('check', 'ti')} Задание выполнено: <b>${esc(T[id].t)}</b> · +${b.sd.includes(id) && !a.sd.includes(id) ? C.seasonXp : C.taskXp} опыта`, 'win long');
     if (b.lvl > a.lvl) {
-      N.toast(`${ic('ticket', 'ti')} Батлпасс: <b>уровень ${b.lvl}</b> — награда ждёт во вкладке «Кейсы»`, 'win long');
+      N.toast(`${ic('ticket', 'ti')} Батлпасс: <b>уровень ${b.lvl}</b>, награда ждёт во вкладке «Кейсы»`, 'win long');
       N.audio.win(); N.haptic('success');
     }
   }

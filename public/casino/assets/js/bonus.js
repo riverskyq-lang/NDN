@@ -75,12 +75,11 @@
         ${N.ico('cash', '#32d74b', 'em')}
         <div class="t"><b>Мама, дай денег</b><span id="momS"></span></div>
         <button class="btn btn-sm btn-glass" id="momBtn">Попросить</button>
-      </div>
-      <p class="footnote">Промокоды — в профиле.</p>`;
+      </div>`;
     $('#wBtn', el).addEventListener('click', spin);
     $('#momBtn', el).addEventListener('click', mom);
     N.onRules(el, `<h2>Халява</h2><p><b>Колесо</b> можно крутить бесплатно раз в 3 часа.</p>
-      <p><b>Мама</b> переводит ${fmt(MOM_SUM)}, если на счету меньше ${MOM_MIN}, — не чаще раза в 10 минут.</p>`);
+      <p><b>Мама</b> переводит ${fmt(MOM_SUM)}, если на счету меньше ${MOM_MIN}, и не чаще раза в 10 минут.</p>`);
     ui();
     timer = setInterval(ui, 1000);
   }

@@ -43,9 +43,9 @@
   }
   function accessText(a) {
     if (!a || a.ok) return '';
-    if (a.why === 'flag') return 'Модераторы проверяют твоё сохранение — пока рынок недоступен.';
+    if (a.why === 'flag') return 'Модераторы проверяют твоё сохранение, рынок пока закрыт.';
     if (a.why === 'lvl') return `Рынок открывается с ${a.need} уровня котэка (сейчас ${a.lvl || 1}).`;
-    return `Рынок откроется через ${a.days} ${plural(a.days, 'день', 'дня', 'дней')}: аккаунту нужна неделя — так твинки не фармят коины.`;
+    return `Рынок откроется через ${a.days} ${plural(a.days, 'день', 'дня', 'дней')}: аккаунту должна быть неделя.`;
   }
   function soldToast(sold) {
     const sum = sold.reduce((t, x) => t + x.got, 0);
@@ -105,7 +105,7 @@
     const box = $('#mkHead', root), st = I().state, a = access();
     if (!I().user()) {
       box.innerHTML = `<section class="cs-bal glass"><div class="cs-bal__row"><span class="cs-bal__ico">${I().ndn()}</span>
-        <div class="cs-bal__t"><b>Рынок вещей</b><span>Смотреть можно всем, покупать и продавать — с аккаунтом</span></div></div>
+        <div class="cs-bal__t"><b>Рынок вещей</b><span>Покупать и продавать можно с аккаунтом</span></div></div>
         <button class="btn btn-primary block" data-login>Войти или создать аккаунт</button></section>`;
       return;
     }
@@ -164,7 +164,7 @@
     if (data.err) { g.innerHTML = '<p class="iv-none">Рынок не загрузился. <button class="linkish" type="button" data-mk-reload>Ещё раз</button></p>'; return; }
     const list = filtered();
     g.innerHTML = list.length ? list.map(lotCard).join('')
-      : `<p class="iv-none">${data.list.length ? 'Под фильтр ничего не подходит' : 'На рынке пока пусто. Выставь первую вещь — из её карточки во вкладке «Котэк»'}</p>`;
+      : `<p class="iv-none">${data.list.length ? 'Под фильтр ничего не подходит' : 'На рынке пока пусто'}</p>`;
   }
   function renderMine() {
     const box = $('#mkMine', root);
@@ -235,7 +235,7 @@
     const it = I().item(x.item.it), q = I().qual(x.item.q);
     N.haptic('success'); N.audio.reveal(x.item.q);
     N.fx.burst(innerWidth / 2, innerHeight * 0.4, 90);
-    N.toast(`Куплено: <b style="color:${q.color}">${esc(it.name)}</b> — уже в инвентаре`, 'win long');
+    N.toast(`Куплено: <b style="color:${q.color}">${esc(it.name)}</b>, уже в инвентаре`, 'win long');
     return true;
   }
   async function cancel(id) {
@@ -243,7 +243,7 @@
     load();
     if (!r) return false;
     N.haptic('light');
-    N.toast('Снято с продажи — вещь снова в инвентаре');
+    N.toast('Снято с продажи, вещь снова в инвентаре');
     return true;
   }
 
@@ -263,7 +263,7 @@
     N.haptic('light');
     N.sheet({
       html: `<h2>Продать «${esc(it.name)}»</h2>
-        <p><b style="color:${q.color}">${esc(q.name)}${x.lvl ? ' +' + x.lvl : ''}</b> · ${esc(I().wear(x.w).name)}. <span id="mkAvg">${avg() ? `Средняя цена таких — ${I().ndn()}<b>${fmt(avg()[0])}</b>.` : 'Таких на рынке ещё не продавали — цену выбираешь ты.'}</span></p>
+        <p><b style="color:${q.color}">${esc(q.name)}${x.lvl ? ' +' + x.lvl : ''}</b> · ${esc(I().wear(x.w).name)}. <span id="mkAvg">${avg() ? `Средняя цена таких ${I().ndn()}<b>${fmt(avg()[0])}</b>.` : 'Таких на рынке ещё не продавали, цену выбираешь ты.'}</span></p>
         <form id="mkSell" class="auth-form" novalidate>
           <label class="fld"><span>Цена, НДН коинов</span><input id="mkPrice" inputmode="numeric" autocomplete="off" placeholder="например, ${avg() ? avg()[0] : 50}" enterkeyhint="done"></label>
           <div class="gv-quick" id="mkHints">${hints().map((v) => `<button type="button" class="chip" data-v="${v}">${fmt(v)}</button>`).join('')}</div>
@@ -279,7 +279,7 @@
           const ok = p >= 1 && p <= R.maxPrice;
           go.disabled = !ok;
           go.textContent = ok ? `Выставить за ${fmt(p)}` : 'Выставить';
-          fee.innerHTML = ok ? `Получишь ${I().ndn()}<b>${fmt(p - Math.floor(p * R.fee))}</b> — комиссия ${Math.round(R.fee * 100)}% сгорает. Лот висит ${R.days} дней, потом вещь вернётся.`
+          fee.innerHTML = ok ? `Получишь ${I().ndn()}<b>${fmt(p - Math.floor(p * R.fee))}</b>, комиссия ${Math.round(R.fee * 100)}% сгорает. Лот висит ${R.days} дней, потом вещь вернётся.`
             : `Комиссия ${Math.round(R.fee * 100)}% сгорает. Лот висит ${R.days} дней, потом вещь вернётся.`;
         };
         inp.addEventListener('input', upd);
@@ -296,7 +296,7 @@
           if (!r) return;
           close(true);
           N.haptic('success'); N.audio.coin();
-          N.toast(`Выставлено за ${I().ndn('ti')}<b>${fmt(p)}</b> — смотри во вкладке «Кейсы» → «Рынок»`, 'win long');
+          N.toast(`Выставлено за ${I().ndn('ti')}<b>${fmt(p)}</b>`, 'win long');
           load();
         });
       },
@@ -308,10 +308,10 @@
     N.haptic('light');
     N.sheet({
       html: `<h2>Как устроен рынок</h2>
-        <p><b>Валюта</b> — НДН коины. Цену ставит продавец, у каждой вещи видна средняя цена последних продаж.</p>
-        <p><b>Комиссия ${Math.round(R.fee * 100)}%</b> с каждой продажи сгорает — так НДН коины не копятся бесконечно.</p>
+        <p><b>Валюта</b>: НДН коины. Цену ставит продавец, у каждой вещи видна средняя цена последних продаж.</p>
+        <p><b>Комиссия ${Math.round(R.fee * 100)}%</b> с каждой продажи сгорает, чтобы НДН коины не копились бесконечно.</p>
         <p><b>Лоты.</b> До ${R.maxMine} лотов у одного игрока, каждый висит ${R.days} дней, потом вещь возвращается. Пока вещь на рынке, её нельзя надеть, прокачать или разобрать.</p>
-        <p><b>Покупки.</b> До ${R.buysPerDay} в день — против перекупщиков. Купленная вещь приходит со своим качеством, состоянием, уровнем и подстатами.</p>
+        <p><b>Покупки.</b> До ${R.buysPerDay} в день, чтобы не было перекупщиков. Купленная вещь приходит со своим качеством, состоянием, уровнем и подстатами.</p>
         <p><b>Кто может торговать.</b> Котэк от ${R.minLvl} уровня и аккаунт старше ${R.minAgeDays} дней. Эксклюзивы за звёзды и награды за достижения не продаются.</p>`,
       actions: [{ label: 'Понятно', cls: 'btn-primary' }],
     });

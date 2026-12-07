@@ -167,7 +167,7 @@
     return new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
   }
   function historyHtml() {
-    if (!S.history.length) return '<div class="empty">Ставок пока нет. Самое время начать</div>';
+    if (!S.history.length) return '<div class="empty">Ставок пока нет</div>';
     return S.history.slice(0, 30).map((h) => {
       const profit = h.p - h.b;
       return `<div class="row">
@@ -187,7 +187,7 @@
       ['Выиграно', short(st.won)],
       ['Итог казино', `<span class="${net >= 0 ? 'c-green' : 'c-red'}">${net >= 0 ? '+' : '−'}${short(Math.abs(net))}</span>`],
       ['Лучший выигрыш', short(st.bestWin)],
-      ['Макс. множитель', st.bestMult ? fmtX(st.bestMult) : '—'],
+      ['Макс. множитель', st.bestMult ? fmtX(st.bestMult) : 'нет'],
       ['Тапов', fmt(T.taps)],
       ['Заработано тапалкой', short(T.earned)],
       ['Доход в час', '+' + short(N.tapper.rate())],
@@ -229,13 +229,13 @@
         <div class="list glass">
           <button class="row btn-row" id="pKotek">${N.ico('cat', '#ffb340', 'ic')}<span class="t">Имя котэка<small id="pKotekName">${esc(N.kotek ? N.kotek.name : 'Хината')}</small></span>${ic('chev')}</button>
           <label class="row">${N.ico('sound', '#ffb340', 'ic')}<span class="t">Звук</span><span class="switch"><input type="checkbox" id="sSound" ${S.settings.sound ? 'checked' : ''}><i></i></span></label>
-          <label class="row">${N.ico('vibrate', '#a07bff', 'ic')}<span class="t">Вибрация<small>На iPhone — iOS 18 и новее</small></span><span class="switch"><input type="checkbox" id="sHap" ${S.settings.haptics ? 'checked' : ''}><i></i></span></label>
+          <label class="row">${N.ico('vibrate', '#a07bff', 'ic')}<span class="t">Вибрация<small>На iPhone с iOS 18</small></span><span class="switch"><input type="checkbox" id="sHap" ${S.settings.haptics ? 'checked' : ''}><i></i></span></label>
           <button class="row btn-row" id="pInstall">${N.ico('plus-sq', '#32d74b', 'ic')}<span class="t">Установить как приложение</span>${ic('chev')}</button>
           <button class="row btn-row" id="pExport">${N.ico('upload', '#7aa2ff', 'ic')}<span class="t">Экспорт сохранения</span>${ic('chev')}</button>
           <button class="row btn-row" id="pImport">${N.ico('download', '#4fd1e8', 'ic')}<span class="t">Импорт сохранения</span>${ic('chev')}</button>
           <button class="row btn-row danger" id="pReset">${N.ico('trash', '#ff5a4f', 'ic')}<span class="t">Сбросить прогресс</span></button>
         </div>
-        <p class="footnote">«Не для нью» — шуточный проект. Монеты ничего не стоят, их нельзя купить или вывести.<br>Играй в реальные казино ответственно, а лучше — не играй.</p>
+        <p class="footnote">«Не для нью» шуточный проект. Монеты ничего не стоят, их нельзя купить или вывести.<br>В настоящие казино лучше не играть.</p>
         <div class="lore-links"><a class="lore-link" href="${HUB_URL}">← ндн хаб</a><a class="lore-link" href="${LORE_URL}">лор ндн</a></div>`;
       N.account.card($('#pAcc', el));
       if (N.promo) N.promo.bind(el);
@@ -243,7 +243,7 @@
       offAva = N.account.onChange(() => { const b = $('#pAva', el); if (b) b.innerHTML = profAva(); });
 
       const name = $('#pName', el);
-      if (N.account.user) name.addEventListener('click', () => N.toast('Ник аккаунта менять нельзя — он в рейтинге'));
+      if (N.account.user) name.addEventListener('click', () => N.toast('Ник аккаунта поменять нельзя'));
       name.addEventListener('input', () => { S.name = name.value.slice(0, 24); N.save(); });
       name.addEventListener('blur', () => { S.name = name.value.trim() || 'Не нью'; name.value = S.name; N.save(); });
       name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
@@ -278,14 +278,14 @@
   /* Код сохранения шифрует и проверяет сервер (POST /api/save/export и /api/save/import): исправить его руками нельзя.
      Работает только с аккаунтом и только для своего аккаунта. */
   const codeErr = (e) => ({
-    old_code: 'Это код старого формата — он больше не подходит. Сделай новый экспорт',
+    old_code: 'Код старого формата больше не подходит. Сделай новый экспорт',
     bad_code: 'Код не подходит. Проверь, что скопировал целиком и ничего не менял',
-    other_account: 'Это код другого аккаунта — загрузить можно только свой',
-    flagged: 'Модераторы проверяют твоё сохранение — экспорт пока недоступен',
+    other_account: 'Это код другого аккаунта, загрузить можно только свой',
+    flagged: 'Модераторы проверяют твоё сохранение, экспорт пока закрыт',
     no_api: 'Нет связи с сервером', unauthorized: 'Сначала войди в аккаунт',
   }[e && e.code] || 'Не получилось. Попробуй ещё раз');
   async function exportSave() {
-    if (!N.account.user) { N.toast('Экспорт работает с аккаунтом — войди в профиле'); N.account.openAuth(); return; }
+    if (!N.account.user) { N.toast('Для экспорта войди в аккаунт'); N.account.openAuth(); return; }
     N.save(true);
     let code;
     try {
@@ -293,7 +293,7 @@
       code = (await N.account.api('POST', 'save/export')).code;
     } catch (e) { N.toast(codeErr(e), 'lose'); return; }
     N.sheet({
-      html: `<h2>Экспорт сохранения</h2><p>Скопируй код и сохрани где-нибудь — это резервная копия. Загрузить её можно только в этот же аккаунт.</p><textarea id="exp" readonly>${code}</textarea>`,
+      html: `<h2>Экспорт сохранения</h2><p>Скопируй код и сохрани где-нибудь. Это резервная копия, загрузить её можно только в этот же аккаунт.</p><textarea id="exp" readonly>${code}</textarea>`,
       actions: [
         { label: 'Закрыть' },
         {
@@ -310,7 +310,7 @@
     });
   }
   function importSave() {
-    if (!N.account.user) { N.toast('Импорт работает с аккаунтом — войди в профиле'); N.account.openAuth(); return; }
+    if (!N.account.user) { N.toast('Для импорта войди в аккаунт'); N.account.openAuth(); return; }
     N.sheet({
       html: `<h2>Импорт сохранения</h2><p>Вставь код из экспорта этого аккаунта. Текущий прогресс заменится.</p><textarea id="imp" placeholder="NDN2:…" autocomplete="off" spellcheck="false"></textarea>`,
       actions: [
@@ -351,7 +351,7 @@
       html: `<img src="assets/img/logo.webp" alt="Не для нью" style="width:70%;margin:10px auto 18px">
         <h2 class="center">Добро пожаловать</h2>
         <p class="center">Тебе выдали <b style="color:var(--text)">1 000 монет</b>. Они ненастоящие: ничего нельзя купить или вывести.</p>
-        <p class="center">Кончатся — иди в тапалку. Там фото, по которому надо тапать. Да, это и есть экономика.</p>`,
+        <p class="center">Кончатся, иди в тапалку. Там фото, по которому надо тапать. Да, это и есть экономика.</p>`,
       // если вход уже сделан в хабе, кнопка «У меня аккаунт» не нужна
       actions: N.account.user ? [{ label: 'Погнали', cls: 'btn-primary' }] : [{ label: 'У меня аккаунт', value: 'login' }, { label: 'Погнали', cls: 'btn-primary' }],
     }).then((v) => { if (v === 'login') N.account.openAuth('login'); });

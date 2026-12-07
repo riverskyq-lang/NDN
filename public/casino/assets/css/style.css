@@ -2514,7 +2514,6 @@ button.lb-row:active { background: var(--fill); }
 .co-gq span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
   background: color-mix(in srgb, var(--q) 16%, rgba(255, 255, 255, .05)); }
 .co-gq i { width: 8px; height: 8px; border-radius: 50%; background: var(--q); }
-.co-ghint { margin: 10px 0 0; font-size: 12.5px; color: var(--faint); }
 @media (prefers-reduced-motion: reduce) { .bp-cell.ready, .bp-all, .co-g, .co-g.q4.flip .co-g__face::after { animation: none !important; } .co-g { opacity: 1; transform: none; } }
 
 /* меню модератора: подозрительные сохранения (guard.mjs) */

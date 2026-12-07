@@ -185,7 +185,7 @@
     if (!spend(cost)) return;
     K.lvl++;
     N.save();
-    N.toast(`${esc(kname())} — ур. ${K.lvl}`, 'win');
+    N.toast(`${esc(kname())}: ур. ${K.lvl}`, 'win');
     if (N.inv) N.inv.syncSoon();
     N.haptic('success'); N.audio.win();
     burstCat(60);
@@ -195,8 +195,8 @@
     const f = FOODS.find((x) => x.id === id);
     if (!f) return;
     settleSat();
-    if (f.kind === 'food' && K.sat + f.h > SAT_MAX + 0.5) { N.toast(`Миска полная: запас сытости — не больше ${SAT_MAX} ч`); return; }
-    if (f.kind === 'toy' && toyLeft() / HOUR + f.h > TOY_MAX + 0.5) { N.toast(`Игрушек хватает: запас игры — не больше ${TOY_MAX} ч`); return; }
+    if (f.kind === 'food' && K.sat + f.h > SAT_MAX + 0.5) { N.toast(`Миска полная: запас сытости не больше ${SAT_MAX} ч`); return; }
+    if (f.kind === 'toy' && toyLeft() / HOUR + f.h > TOY_MAX + 0.5) { N.toast(`Игрушек хватает: запас игры не больше ${TOY_MAX} ч`); return; }
     if (!spend(foodPrice(f))) return;
     if (f.kind === 'food') { K.sat += f.h; K.feeds = (K.feeds || 0) + 1; }
     else K.toyUntil = Math.max(Date.now(), K.toyUntil) + f.h * HOUR;
@@ -228,7 +228,7 @@
   function renameSheet() {
     N.haptic('light');
     N.sheet({
-      html: `<h2>Имя котэка</h2><p>Видно в «Котэке» и в твоей карточке в рейтинге. Пустое поле — снова «Хината».</p>
+      html: `<h2>Имя котэка</h2><p>Видно в «Котэке» и в твоей карточке в рейтинге. Если оставить пустым, будет «Хината».</p>
         <form id="ktNameForm" class="auth-form" novalidate>
           <label class="fld"><span>Имя, до ${NAME_MAX} символов</span><input id="ktNameIn" maxlength="${NAME_MAX}" value="${esc(K.name)}" placeholder="Хината" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
           <button class="btn btn-primary block" type="submit">Сохранить</button>
@@ -292,10 +292,10 @@
   }
   function mood() {
     const s = satAt();
-    if (s <= 0) return { t: 'Голод — бонусы на паузе. Пора покормить', c: 'bad' };
-    if (s <= 6) return { t: 'Скоро проголодается — бонусы встанут на паузу', c: 'warn' };
-    if (toyLeft() > 0) return { t: 'Сытость в норме, играет', c: 'ok' };
-    return { t: 'Сытость в норме, всё хорошо', c: 'ok' };
+    if (s <= 0) return { t: 'Котэк голодный, бонусы на паузе', c: 'bad' };
+    if (s <= 6) return { t: 'Скоро проголодается', c: 'warn' };
+    if (toyLeft() > 0) return { t: 'Котэк сыт и играет', c: 'ok' };
+    return { t: 'Котэк сыт', c: 'ok' };
   }
 
   function mount(el) {
@@ -325,8 +325,7 @@
         </button>
         <div class="kt-drawer__body" id="ktFoodBody"><div><div class="upg-list" id="ktFood"></div></div></div>
       </div>
-      <div id="ktInv">${N.inv ? N.inv.sectionHtml() : ''}</div>
-      <p class="footnote">Бонусы котэка работают, только пока котэк сыт. Голод идёт, даже когда сайт закрыт.</p>`;
+      <div id="ktInv">${N.inv ? N.inv.sectionHtml() : ''}</div>`;
     $('#ktArt', el).addEventListener('click', pet);
     $('#ktName', el).addEventListener('click', renameSheet);
     $('#ktFoodBtn', el).addEventListener('click', () => {
@@ -348,11 +347,11 @@
     const CAP = N.inv ? N.inv.caps() : { inc: 150, tap: 150, luck: 80 };
     N.onRules(el, `<h2>Как устроен котэк</h2>
       <p><b>Уровни.</b> Котэка можно прокачать до 100 уровня. Каждый уровень даёт +${String(LVL_INC).replace('.', ',')}% к доходу в час и к мультитапу.</p>
-      <p><b>Вещи.</b> Окрасы и одежда выпадают из кейсов — вкладка «Кейсы». У каждой вещи своё качество (от Обычного до Легендарного) и состояние: чем лучше, тем сильнее основной стат. Окрас даёт доход в час, одежда — удачу, подстаты — мультитап, сытость, скидку на корм и двойной тап. Надеть можно один окрас и одну вещь одежды.</p>
-      <p><b>Прокачка.</b> Нажми на вещь в инвентаре: её можно прокачать за осколки и монеты казино, перековать подстат или разобрать на осколки. Ненужное удобно разобрать разом — кнопка с корзиной.</p>
-      <p><b>Удача.</b> Казино забирает меньше: преимущество казино в слотах, краше, минёре, плинко и дайсе уменьшается. Но не ниже 0,5% — в долгую казино всё равно чуть в плюсе. На дурака и блэкджек удача не действует: там игра с людьми.</p>
-      <p><b>Имя.</b> Котэка можно переименовать: нажми на имя или зайди в настройки профиля.</p>
-      <p><b>Еда.</b> Еда и игрушки спрятаны под кнопкой «Еда и игрушки». Миска даёт 24 ч сытости, запас — до ${SAT_MAX} ч. Игрушка вдвое замедляет голод. Сытость кончилась — все бонусы котэка на паузе, пока не покормишь.</p>
+      <p><b>Вещи.</b> Окрасы и одежда выпадают из кейсов. У каждой вещи своё качество (от Обычного до Легендарного) и состояние: чем лучше, тем сильнее основной стат. Окрас даёт доход в час, одежда удачу, а подстаты мультитап, сытость, скидку на корм и двойной тап. Надеть можно один окрас и одну вещь одежды.</p>
+      <p><b>Прокачка.</b> Вещь можно прокачать за осколки и монеты казино, перековать подстат или разобрать на осколки. Ненужное разбирается разом кнопкой с корзиной.</p>
+      <p><b>Удача.</b> Казино забирает меньше: преимущество казино в слотах, краше, минёре, плинко и дайсе уменьшается. Но не ниже 0,5%, так что в долгую казино всё равно чуть в плюсе. На дурака и блэкджек удача не действует: там игра с людьми.</p>
+      <p><b>Имя</b> меняется в «Котэке» и в настройках профиля.</p>
+      <p><b>Еда.</b> Миска даёт 24 ч сытости, запас до ${SAT_MAX} ч. Игрушка вдвое замедляет голод. Бонусы котэка работают, только пока он сыт, а голод идёт, даже когда сайт закрыт.</p>
       <p><b>Потолки:</b> доход в час до +${CAP.inc}%, мультитап до ×${1 + CAP.tap / 100}, удача до ${CAP.luck}%.</p>`.replace('×2.5', '×2,5'));
     offBal = N.onBalance(() => refreshAfford());
     offInv = N.inv ? N.inv.onChange(() => { if (root) { N.inv.render($('#ktInv', root)); live(); refreshAfford(); } }) : null;
@@ -383,8 +382,8 @@
     bar.style.width = Math.min(100, (s / SAT_MAX) * 100).toFixed(1) + '%';
     bar.parentElement.classList.toggle('red', s <= 6);
     const tl = toyLeft() / HOUR;
-    $('#ktToy', root).textContent = tl > 0 ? `Играет ещё ${hoursText(tl)} — голод вдвое медленнее` : '';
-    $('#ktFoodSum', root).textContent = on ? `Сытость ещё ${hoursText(s)}${tl > 0 ? ` · играет ${hoursText(tl)}` : ''}` : 'Голод — пора покормить';
+    $('#ktToy', root).textContent = tl > 0 ? `Играет ещё ${hoursText(tl)}, голод вдвое медленнее` : '';
+    $('#ktFoodSum', root).textContent = on ? `Сытость ещё ${hoursText(s)}${tl > 0 ? ` · играет ${hoursText(tl)}` : ''}` : 'Котэк голодный';
     $('#ktDrawer', root).classList.toggle('hungry', !on);
     paintCat();
     const w = N.inv ? N.inv.worn() : {};
@@ -417,7 +416,7 @@
   function renderUp() {
     const box = $('#ktUp', root);
     if (K.lvl >= MAX_LVL) {
-      box.innerHTML = '<div class="upg glass"><div class="em" style="--c:#ffd27a">' + ic('trophy') + '</div><div class="t"><b>Максимальный уровень</b><span>Дальше некуда — все 100 уровней взяты</span></div></div>';
+      box.innerHTML = '<div class="upg glass"><div class="em" style="--c:#ffd27a">' + ic('trophy') + '</div><div class="t"><b>Максимальный уровень</b><span>Все 100 уровней взяты</span></div></div>';
       return;
     }
     const cost = lvlCost(K.lvl);

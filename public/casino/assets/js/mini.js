@@ -44,8 +44,8 @@
     const v = i.perPoint >= 10 ? Math.round(i.perPoint) : Math.round(i.perPoint * 10) / 10;
     const pp = v >= 10 ? N.short(v) : String(v).replace('.', ',');
     const word = !Number.isInteger(v) ? 'монеты' : v % 10 === 1 && v % 100 !== 11 ? 'монета' : [2, 3, 4].includes(v % 10) && ![12, 13, 14].includes(v % 100) ? 'монеты' : 'монет';
-    return i.left > 0 ? `Очко — ${pp} ${word} · сегодня из мини-игр ${N.short(i.got)} из ${N.short(i.cap)}`
-      : `Потолок на сегодня (${N.short(i.cap)}) выбран — играть можно на рекорд, монеты будут завтра`;
+    return i.left > 0 ? `${pp} ${word} за очко · сегодня ${N.short(i.got)} из ${N.short(i.cap)}`
+      : `Потолок на сегодня (${N.short(i.cap)}) выбран. Играй на рекорд, монеты будут завтра`;
   }
   N.mini = { award, info, hint };
 })();

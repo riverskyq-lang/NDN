@@ -93,22 +93,21 @@
     box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap');
     if (tab === 'users') {
       box.innerHTML = `<label class="mod-search glass"><input id="mQ" type="search" placeholder="Найти игрока" value="${esc(q)}" autocomplete="off" enterkeyhint="search"></label>
-        <p class="mod-hint">Нажми на игрока: откроется его статистика, там можно выдать монеты, назначить модератором или удалить аккаунт.</p>
         <div class="list glass" id="mUsers"></div>`;
       drawUsers();
     } else if (tab === 'mods') {
       const me = data.me, wait = me.promoteNext > Date.now() ? me.promoteNext : 0;
-      box.innerHTML = `<p class="mod-hint">${wait ? `Назначить нового модератора ты сможешь через ${inHours(wait)}.` : 'Назначить модератора можно из вкладки «Игроки» — раз в сутки.'}
+      box.innerHTML = `<p class="mod-hint">${wait ? `Назначить нового модератора ты сможешь через ${inHours(wait)}.` : 'Назначить модератора можно во вкладке «Игроки», раз в сутки.'}
         ${me.root ? ' Ты постоянный модератор: можешь снимать назначенных.' : ' Снимать модераторов могут только riverskyq и vitaincc.'}</p>
         <div class="list glass">${data.mods.map((m) => `<div class="row">
           ${N.account.ava(m.name, null)}
-          <span class="t">${esc(m.name)}<small>${m.root ? 'постоянный модератор' : `назначил(а) ${esc(m.by || '—')} · ${date(m.at)}`}</small></span>
+          <span class="t">${esc(m.name)}<small>${m.root ? 'постоянный модератор' : `назначил(а) ${esc(m.by || '?')} · ${date(m.at)}`}</small></span>
           ${me.root && !m.root ? `<button class="btn btn-sm btn-glass" data-demote="${esc(m.name)}">Снять</button>` : ''}
         </div>`).join('')}</div>`;
     } else if (tab === 'flags') {
       const list = data.flags || [];
       box.innerHTML = `<p class="mod-hint">Сохранения, где баланс вырос сильнее, чем объясняет игра (выигрыши, тапалка и запас на бонусы). Игрок пока скрыт из рейтинга, рынок и обмен ему закрыты.
-        «Всё нормально» — просто повезло. «Откатить» — вернуть сохранение, которое было до подозрительного.</p>
+        «Всё нормально»: просто повезло. «Откатить»: вернуть сохранение, которое было до подозрительного.</p>
         ${list.length ? `<div class="list glass">${list.map((x) => `<div class="row mod-log mod-flag">
           <span class="t"><b>${esc(x.name)}</b> · ${x.why === 'wins' ? `выигрыши +${short(x.extra)} почти без ставок` : `баланс ${short(x.from)} → ${short(x.to)}`}
             <small>игрой не объясняется +${short(x.extra)} · ${ago(x.at)}</small>
@@ -119,14 +118,14 @@
       box.innerHTML = `<p class="mod-hint">Удалённые аккаунты лежат здесь 14 дней: их можно вернуть вместе с прогрессом, аватаркой и комментариями. Потом ник освобождается.</p>
         ${data.trash.length ? `<div class="list glass">${data.trash.map((x) => `<div class="row">
           <span class="ic">${ic('trash')}</span>
-          <span class="t">${esc(x.name)}<small>удалил(а) ${esc(x.by || '—')} · ${date(x.at)} · вернуть до ${date(x.until)}${x.comments ? ` · комментариев: ${x.comments}` : ''}</small></span>
+          <span class="t">${esc(x.name)}<small>удалил(а) ${esc(x.by || '?')} · ${date(x.at)} · вернуть до ${date(x.until)}${x.comments ? ` · комментариев: ${x.comments}` : ''}</small></span>
           ${x.canRestore ? `<button class="btn btn-sm btn-primary" data-restore="${esc(x.key)}" data-name="${esc(x.name)}">Вернуть</button>` : '<span class="r"><small>удалён до корзины</small></span>'}
         </div>`).join('')}</div>` : '<div class="empty glass">Корзина пуста</div>'}`;
     } else if (tab === 'log') {
       box.innerHTML = starsHtml() + '<h3 class="section-title">Действия модераторов</h3>' + (data.log.length ? `<div class="list glass">${data.log.map((x) => `<div class="row mod-log">
           <span class="t"><b>${esc(x.by)}</b> ${ACT[x.act] || esc(x.act)} <b>${esc(x.target)}</b>
             ${x.note ? `<span class="mod-quote">${esc(x.note)}</span>` : ''}<small>${ago(x.at)}</small></span>
-        </div>`).join('')}</div>` : '<div class="empty glass">Журнал пока пуст. Сюда попадают удаления, возвраты, выдачи монет и назначения модераторов.</div>');
+        </div>`).join('')}</div>` : '<div class="empty glass">Журнал пуст</div>');
     } else if (tab === 'sug') {
       if (!sug) { box.innerHTML = '<div class="empty">Загружаем…</div>'; return; }
       if (sug.error) { box.innerHTML = `<div class="empty">${esc(sug.error)}</div>`; return; }
@@ -237,7 +236,7 @@
         <form id="gvForm" class="auth-form" novalidate>
           <label class="fld"><span>Сколько монет</span><input id="gvN" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="например, 1 000 000" enterkeyhint="next"></label>
           <div class="gv-quick">${QUICK.map((n) => `<button type="button" class="chip" data-q="${n}">${short(n)}</button>`).join('')}</div>
-          <label class="fld"><span>За что — увидит игрок (необязательно)</span><input id="gvNote" maxlength="100" autocomplete="off" placeholder="например, победа в конкурсе" enterkeyhint="done"></label>
+          <label class="fld"><span>За что (увидит игрок, можно пусто)</span><input id="gvNote" maxlength="100" autocomplete="off" placeholder="например, победа в конкурсе" enterkeyhint="done"></label>
           <button class="btn btn-primary block" type="submit" id="gvGo" disabled>Выдать</button>
         </form>`,
       actions: [{ label: 'Отмена' }],
@@ -266,7 +265,7 @@
             const r = await api('POST', 'admin/give', { name, coins: n, note: $('#gvNote', wrap).value });
             close(true);
             N.haptic('success');
-            N.toast(self ? `+${N.fmt(r.coins)} монет — зачисляем` : `<b>${esc(r.name)}</b>: +${N.fmt(r.coins)} монет. Придут, когда игрок откроет казино`, 'win long');
+            N.toast(self ? `+${N.fmt(r.coins)} монет, зачисляем` : `<b>${esc(r.name)}</b>: +${N.fmt(r.coins)} монет. Придут, когда игрок откроет казино`, 'win long');
             if (self && N.stars) setTimeout(() => N.stars.claim(), 400);
             if (root) load();   // меню модератора открыто — обновим журнал
           } catch (ex) {

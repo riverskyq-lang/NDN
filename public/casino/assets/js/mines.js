@@ -23,7 +23,7 @@
         ${Array.from({ length: SIZE }, (_, i) => `<button class="mtile" data-i="${i}" aria-label="Клетка ${i + 1}"></button>`).join('')}
       </div>
       <div class="mines-info">
-        <span>Сейчас: <b id="mCur" class="num">—</b></span>
+        <span>Сейчас: <b id="mCur" class="num">×1.00</b></span>
         <span>Следующий: <b id="mNext" class="num"></b></span>
       </div>
       <div class="play-row"><button class="btn btn-primary block btn-col" id="mBtn"></button></div>
@@ -46,12 +46,12 @@
     });
     $('#mBtn', el).addEventListener('click', onBtn);
     N.onRules(el, `<h2>Минёр</h2>
-      <p>На поле 5×5 спрятаны мины. Открывай клетки: каждый алмаз увеличивает множитель. Мина — и ставка сгорает.</p>
+      <p>На поле 5×5 спрятаны мины. Открывай клетки: каждый алмаз увеличивает множитель. Попал на мину, ставка сгорает.</p>
       <ul class="rules">
         <li>Чем больше мин, тем быстрее растёт множитель.</li>
         <li><b>Забрать</b> можно после первого алмаза.</li>
-        <li>Открыл все алмазы — выигрыш забирается автоматически.</li>
-        <li>Ушёл посреди игры — выигрыш забирается сам (а если ничего не открыл — ставка вернётся).</li>
+        <li>Открыл все алмазы, и выигрыш забирается сам.</li>
+        <li>Если уйти посреди игры, выигрыш тоже заберётся сам. Ничего не открыл, ставка вернётся.</li>
       </ul>`);
     setCount(count, true);
     ui();
@@ -159,8 +159,8 @@
     const btn = $('#mBtn', root);
     const live = phase === 'play';
     const kk = live ? k : 0;
-    $('#mNext', root).textContent = kk < SIZE - count ? fmtX(multFor(kk + 1, count)) : '—';
-    $('#mCur', root).textContent = kk > 0 ? fmtX(multFor(kk, count)) : '—';
+    $('#mNext', root).textContent = kk < SIZE - count ? fmtX(multFor(kk + 1, count)) : 'всё';
+    $('#mCur', root).textContent = kk > 0 ? fmtX(multFor(kk, count)) : '×1.00';
     if (phase === 'play') {
       if (k > 0) {
         btn.className = 'btn btn-green block btn-col';

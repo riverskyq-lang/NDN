@@ -163,13 +163,13 @@
     return `<button class="ach-sum glass" type="button" data-ach-all>
       <div class="ach-sum__top"><b>${n} из ${LIST.length}</b><span>Все достижения ${ic('chev')}</span></div>
       <div class="bar"><i style="width:${(n / LIST.length) * 100}%"></i></div>
-      ${last.length ? `<div class="ach-sum__last">${last.map((a) => `<span class="kt-chip">${esc(a.n)}</span>`).join('')}</div>` : '<p class="ach-sum__hint">Первое достижение — за первую ставку</p>'}
+      ${last.length ? `<div class="ach-sum__last">${last.map((a) => `<span class="kt-chip">${esc(a.n)}</span>`).join('')}</div>` : ''}
     </button>`;
   }
   function openAll() {
     const groups = [...new Set(LIST.map((a) => a.g))];
     N.sheet({
-      html: `<h2>Достижения · ${done()} из ${LIST.length}</h2><p>За каждое — монеты, за некоторые ещё и вещь для котэка. Получить можно один раз.</p>
+      html: `<h2>Достижения · ${done()} из ${LIST.length}</h2><p>За каждое дают монеты, за некоторые ещё и вещь для котэка. Каждое получаешь один раз.</p>
         ${groups.map((g) => `<h3 class="section-title">${g}</h3><div class="ach-list">${LIST.filter((a) => a.g === g).sort((x, y) => (S.ach[y.id] ? 1 : 0) - (S.ach[x.id] ? 1 : 0)).map((a) => rowHtml(a, !!S.ach[a.id])).join('')}</div>`).join('')}`,
       actions: [{ label: 'Закрыть', cls: 'btn-primary' }],
     });

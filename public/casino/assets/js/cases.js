@@ -53,7 +53,7 @@
   const pityText = (id, c) => {
     const st = inv();
     if (!c.pity || !st) return '';
-    return Object.entries(c.pity).map(([q, n]) => `${esc(I().qual(+q).name)} — через ${n - ((st.pity[id] || {})[q] || 0)}`).join(' · ');
+    return Object.entries(c.pity).map(([q, n]) => `${esc(I().qual(+q).name)} через ${n - ((st.pity[id] || {})[q] || 0)}`).join(' · ');
   };
 
   /* ---------- «Что внутри» ---------- */
@@ -65,8 +65,8 @@
       html: `<div class="cs-what">${caseArt(c)}</div><h2 class="center">${esc(c.name)}</h2>
         <p class="center">${esc(c.desc)}</p>
         <div class="cs-qlist">${c.odds.map((p, q) => `<div style="--q:${I().qual(q).color}"><i></i><b>${esc(I().qual(q).name)}</b><span>${pct(p)}</span></div>`).join('')}</div>
-        ${c.pity ? `<p class="center iv-sub">Гарант: ${Object.entries(c.pity).map(([q, n]) => `${esc(I().qual(+q).name)} или лучше — не реже раза в ${n}`).join(', ')}.</p>` : ''}
-        ${c.guarantee ? `<p class="center iv-sub">${esc(I().qual(c.guarantee.q).name)} или лучше — хотя бы раз за ${c.guarantee.within} открытий.</p>` : ''}
+        ${c.pity ? `<p class="center iv-sub">Гарант: ${Object.entries(c.pity).map(([q, n]) => `${esc(I().qual(+q).name)} или лучше не реже раза в ${n}`).join(', ')}.</p>` : ''}
+        ${c.guarantee ? `<p class="center iv-sub">${esc(I().qual(c.guarantee.q).name)} или лучше хотя бы раз за ${c.guarantee.within} открытий.</p>` : ''}
         <h3 class="cs-h3">Может выпасть · ${pool.length}</h3>
         <div class="iv-grid cs-pool">${pool.map((x) => I().itemCard({ u: x.id, it: x.id, q: 0, lvl: 0 }, { plain: true, attr: 'tabindex="-1" style="--q:#5b5b66"' })).join('')}</div>
         <p class="iv-sub center">Качество, состояние и подстаты у каждой вещи выпадают заново.</p>`,
@@ -85,9 +85,9 @@
     const c = cat().cases[id], st = inv();
     if (!st) return false;
     if (c.limit && (st.opened[id] || 0) + n > c.limit) { N.toast('Этот кейс больше не открыть'); return false; }
-    if (st.items.length + n > cat().invMax) { N.toast('Инвентарь полон — разбери лишнее в «Котэке»', 'lose'); return false; }
+    if (st.items.length + n > cat().invMax) { N.toast('Инвентарь полон, разбери лишнее в «Котэке»', 'lose'); return false; }
     const free = (st.free && st.free[id]) || 0;
-    if (c.pass && free < n) { N.toast('Этот кейс — из батлпасса'); setTab('pass'); return false; }
+    if (c.pass && free < n) { N.toast('Этот кейс только из батлпасса'); setTab('pass'); return false; }
     const cost = costOf(id, n);
     if (st.coins < cost) {
       N.haptic('error');
@@ -101,7 +101,7 @@
     const sl = cat().slots;
     return N.sheet({
       html: `<div class="cs-what">${caseArt(c)}</div><h2 class="center">${esc(c.name)}</h2>
-        <p class="center">Что ищем? Шансы те же, просто кейс выбирает только из этого слота.</p>
+        <p class="center">Что ищем? Шансы те же, но выпадет вещь только из этого слота.</p>
         <div class="cs-pick">${Object.keys(sl).map((k) => `<button class="btn btn-glass" data-slot="${k}">${ic(k === 'skin' ? 'cat' : 'gift')}<b>${esc(sl[k].name)}</b></button>`).join('')}</div>`,
       actions: [{ label: 'Отмена', value: null }],
       onOpen(wrap, close) {
@@ -331,8 +331,7 @@
       <div class="co-acts">
         ${left ? `<button class="btn btn-glass" data-co="again">Ещё ×${n} · ${cost ? `${I().ndn()}${cost}` : 'бесплатно'}</button>` : ''}
         <button class="btn btn-primary" data-co="close">Забрать в инвентарь</button>
-      </div>
-      <p class="co-ghint">Нажми на вещь, чтобы рассмотреть её</p>`;
+      </div>`;
     $('.co-stage', ov).appendChild(res);
     ov.addEventListener('click', (e) => {
       const g = e.target.closest('.co-g.flip');
@@ -397,7 +396,6 @@
         <div id="csEx"></div>
         <div id="csStar"></div>
         <div id="csInv"></div>
-        <p class="footnote">Вещи, НДН коины и осколки хранятся на сервере. НДН коины нельзя купить или вывести.</p>
       </div>
       <div id="csPass"${csTab === 'pass' ? '' : ' hidden'}></div>
       <div id="csMarket"${csTab === 'market' ? '' : ' hidden'}></div>`;
@@ -468,7 +466,7 @@
     const box = $('#csTop', root);
     if (!I().user()) {
       box.innerHTML = `<section class="cs-bal glass"><div class="cs-bal__row"><span class="cs-bal__ico">${I().ndn()}</span>
-        <div class="cs-bal__t"><b>НДН коины</b><span>Кейсы, вещи и НДН коины хранятся на сервере — войди, чтобы их собирать</span></div></div>
+        <div class="cs-bal__t"><b>НДН коины</b><span>Войди, чтобы собирать вещи и коины</span></div></div>
         <button class="btn btn-primary block" data-login>Войти или создать аккаунт</button></section>`;
       return;
     }
@@ -534,13 +532,13 @@
     const x2html = x2
       ? `<div class="cs-x2 on glass"><b>Курс ×${X.mult} до ${new Date(st.ex2).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</b><span>Каждый обмен даёт ${each} НДН коина вместо ${e.each}</span>
           <div class="cs-x2__btns">${X.offers.map((o) => `<button class="btn btn-glass" data-x2="${o.id}">+${o.days} дн. · ${ic('starf')}${o.stars}</button>`).join('')}</div></div>`
-      : `<div class="cs-x2 glass"><b>Курс ×${X.mult} за звёзды</b><span>Каждый обмен — ${e.each * X.mult} НДН коина вместо ${e.each}, лимит тот же</span>
+      : `<div class="cs-x2 glass"><b>Курс ×${X.mult} за звёзды</b><span>За обмен ${e.each * X.mult} НДН коина вместо ${e.each}, лимит тот же</span>
           <div class="cs-x2__btns">${X.offers.map((o) => `<button class="btn lg-btn" data-x2="${o.id}">${o.days} дней · ${ic('starf')}${o.stars}</button>`).join('')}</div></div>`;
     box.innerHTML = `<div class="upg glass cs-ex">
       <div class="em" style="--c:#ffb340">${ic('swap')}</div>
       <div class="t"><b>${left > 0 ? `${short(p)} монет → ${each} НДН коина` : 'На сегодня обмен закончился'}</b>
         <span class="cs-dots">${Array.from({ length: e.perDay }, (_, i) => `<i class="${i < st.day.ex ? 'on' : ''}"></i>`).join('')}<em>${left > 0 ? `осталось ${left} из ${e.perDay}` : 'завтра снова'}</em></span></div>
-      <button class="buy" data-ex ${left > 0 ? '' : 'disabled'}>${left > 0 ? `${N.coin()}${short(p)}` : '—'}</button>
+      <button class="buy" data-ex ${left > 0 ? '' : 'disabled'}>${left > 0 ? `${N.coin()}${short(p)}` : 'лимит'}</button>
     </div>${X.offers.length ? x2html : ''}`;
     const b = $('[data-ex]', box);
     if (b && left > 0) b.classList.toggle('cant', S.balance < p);
@@ -556,7 +554,7 @@
     if (!x || !st) return;
     const price = modPrice(x);
     if (st.coins < price) { N.haptic('error'); N.toast(`Не хватает ${price - st.coins} НДН коинов`, 'lose'); return; }
-    const ok = await N.confirm(`Купить «${esc(x.name)}»?`, `За ${price} НДН коинов — так могут только модераторы (вдвое дороже цены в звёздах). Вещь придёт Легендарной, покупка запишется в журнал модерации.`, 'Купить', 'btn-primary');
+    const ok = await N.confirm(`Купить «${esc(x.name)}»?`, `За ${price} НДН коинов, так могут только модераторы (вдвое дороже цены в звёздах). Вещь придёт Легендарной, покупка запишется в журнал модерации.`, 'Купить', 'btn-primary');
     if (!ok) return;
     const r = await I().call('inv/mod-buy', { id });
     if (!r) return;
@@ -609,7 +607,7 @@
         const th = N.kotek.artUrl(x.it, true);
         return `<span style="--q:${I().qual(x.q).color}">${th ? `<img src="${th}" alt="" decoding="async">` : ''}</span>`;
       }).join('') || `<span>${ic('cat')}</span>`}</div>
-      <div class="t"><b>${st.items.length} ${st.items.length % 10 === 1 && st.items.length % 100 !== 11 ? 'вещь' : [2, 3, 4].includes(st.items.length % 10) && ![12, 13, 14].includes(st.items.length % 100) ? 'вещи' : 'вещей'}</b><span>Надеть, прокачать и разобрать — во вкладке «Котэк»</span></div>${ic('chev')}</a>`;
+      <div class="t"><b>${st.items.length} ${st.items.length % 10 === 1 && st.items.length % 100 !== 11 ? 'вещь' : [2, 3, 4].includes(st.items.length % 10) && ![12, 13, 14].includes(st.items.length % 100) ? 'вещи' : 'вещей'}</b><span>Надеть, прокачать и разобрать можно в «Котэке»</span></div>${ic('chev')}</a>`;
   }
 
   function rulesHtml() {
@@ -617,13 +615,13 @@
     if (!c) return '<h2>Кейсы</h2><p>Загружаю…</p>';
     const e = c.earn;
     return `<h2>Как устроены кейсы</h2>
-      <p><b>НДН коины</b> — валюта кейсов, отдельная от монет казино. Даются за вход (${e.login.base} и +${e.login.step} за каждый день серии, до ${e.login.max}), корм (${e.feed.each} × ${e.feed.perDay} в день), игрушку (${e.toy.each}), тапалку (1 за ${e.tap.per} тапов, до ${e.tap.perDay}), каждый уровень котэка (${e.lvl}), достижение (${e.ach}) и обмен монет казино (${e.exchange.each} за обмен, до ${e.exchange.perDay} раз в день).</p>
+      <p><b>НДН коины</b>: валюта кейсов, отдельная от монет казино. Их нельзя купить или вывести, а хранятся они, как вещи и осколки, на сервере. Даются за вход (${e.login.base} и +${e.login.step} за каждый день серии, до ${e.login.max}), корм (${e.feed.each} × ${e.feed.perDay} в день), игрушку (${e.toy.each}), тапалку (1 за ${e.tap.per} тапов, до ${e.tap.perDay}), каждый уровень котэка (${e.lvl}), достижение (${e.ach}) и обмен монет казино (${e.exchange.each} за обмен, до ${e.exchange.perDay} раз в день).</p>
       <p><b>Качество</b> вещи: ${c.qualities.map((q) => `<b style="color:${q.color}">${esc(q.name)}</b>`).join(' → ')}. Чем лучше, тем сильнее основной стат, больше подстатов и выше предел прокачки (до +${c.qualities[4].maxLvl}).</p>
       <p><b>Состояние</b> меняет основной стат: ${c.wear.map((w) => `${esc(w.name)} ${w.k > 0 ? '+' : w.k < 0 ? '−' : '±'}${Math.abs(Math.round(w.k * 100))}%`).join(', ')}.</p>
-      <p><b>Гарант.</b> В «Кейсе Хинаты» Эпическая вещь или лучше выпадает не реже раза в 30 кейсов, Легендарная — раз в 80. Счётчик виден на карточке кейса.</p>
-      <p><b>×${c.openMany || 10}</b> — десять кейсов разом, шансы и гарант те же. Бесплатные открытия тратятся первыми.</p>
-      <p><b>Кейс Хината+</b> — только из батлпасса: обычных вещей нет, а окрас или одежду выбираешь сам перед открытием.</p>
-      <p><b>Прокачка</b> — в карточке вещи во вкладке «Котэк»: за осколки (их дают за разбор вещей) и монеты казино. Каждые ${c.upgrade.subEvery} уровня — новый подстат или усиление старого.</p>`;
+      <p><b>Гарант.</b> В «Кейсе Хинаты» Эпическая вещь или лучше выпадает не реже раза в 30 кейсов, Легендарная не реже раза в 80. Счётчик виден на карточке кейса.</p>
+      <p><b>×${c.openMany || 10}</b>: десять кейсов разом, шансы и гарант те же. Бесплатные открытия тратятся первыми.</p>
+      <p><b>Кейс Хината+</b> бывает только из батлпасса. Обычных вещей в нём нет, а окрас или одежду выбираешь сам перед открытием.</p>
+      <p><b>Прокачка</b> в карточке вещи во вкладке «Котэк»: за осколки (их дают за разбор вещей) и монеты казино. Каждые ${c.upgrade.subEvery} уровня дают новый подстат или усиливают старый.</p>`;
   }
 
   N.view('cases', { title: 'Кейсы', mount, unmount });
