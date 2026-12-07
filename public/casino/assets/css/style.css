@@ -1951,6 +1951,7 @@ button.lb-row:active { background: var(--fill); }
 .iv-card__on { font-size: 10.5px; color: var(--q); }
 .q-pips { display: flex; justify-content: center; gap: 3px; height: 5px; margin: -2px 0 1px; }
 .q-pips i { width: 5px; height: 5px; border-radius: 50%; background: var(--q); box-shadow: 0 0 6px var(--q); }
+.cs-pool .q-pips { display: none; }   /* в «Что внутри» качество ещё не выпало */
 
 /* карточка вещи (шторка) */
 /* витрина: свет сверху, тень на полу и тонкая линия цвета качества вместо цветного пятна за котэком */
