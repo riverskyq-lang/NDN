@@ -48,12 +48,16 @@
   /* ---------- полоса шансов ---------- */
   function oddsHtml(c) {
     return `<div class="cs-odds">${c.odds.map((p, q) => `<i style="--q:${I().qual(q).color};flex-grow:${Math.max(p * 100, 2.5)}"></i>`).join('')}</div>
-      <div class="cs-odds-l">${c.odds.map((p, q) => `<span style="--q:${I().qual(q).color}">${pct(p)}</span>`).join('')}</div>`;
+      <div class="cs-odds-l">${c.odds.map((p, q) => p > 0 ? `<span style="--q:${I().qual(q).color}"><i></i>${esc(I().qual(q).name)} <b>${pct(p)}</b></span>` : '').join('')}</div>`;
   }
-  const pityText = (id, c) => {
+  /** Гарант: полоска на каждое качество — сколько кейсов уже без него и сколько осталось. */
+  const pityHtml = (id, c) => {
     const st = inv();
     if (!c.pity || !st) return '';
-    return Object.entries(c.pity).map(([q, n]) => `${esc(I().qual(+q).name)} через ${n - ((st.pity[id] || {})[q] || 0)}`).join(' · ');
+    return `<div class="cs-pity">${Object.entries(c.pity).map(([q, n]) => {
+      const done = (st.pity[id] || {})[q] || 0, Q = I().qual(+q);
+      return `<div class="cs-pity__r" style="--q:${Q.color}"><span>Гарант: ${esc(Q.name)}</span><div class="bar"><i style="width:${Math.min(100, (done / n) * 100)}%"></i></div><em>через ${n - done}</em></div>`;
+    }).join('')}</div>`;
   };
 
   /* ---------- «Что внутри» ---------- */
@@ -386,7 +390,7 @@
   function mount(el) {
     root = el;
     el.innerHTML = `
-      <div class="ghead"><h1>${TITLE[csTab]}</h1><button class="icon-btn glass" data-rules aria-label="Как это работает">${ic('info')}</button></div>
+      <div class="ghead"><h1>${TITLE[csTab]}</h1><span class="cs-hbal" id="csBal"></span><button class="icon-btn glass" data-rules aria-label="Как это работает">${ic('info')}</button></div>
       <div class="seg cs-seg" id="csSeg">${Object.entries(SEG).map(([k, t]) => `<button data-cs="${k}" class="${csTab === k ? 'on' : ''}${k === 'pass' && N.bp && N.bp.readyCount() ? ' has-dot' : ''}">${t}${k === 'pass' ? '<i class="seg-dot"></i>' : ''}</button>`).join('')}</div>
       <div id="csCases"${csTab !== 'cases' ? ' hidden' : ''}>
         <div id="csTop"></div>
@@ -459,8 +463,16 @@
   function render() {
     if (!root) return;
     if (!cat()) { $('#csTop', root).innerHTML = '<p class="iv-none">Загружаю…</p>'; return; }
-    renderTop(); renderList(); renderEx(); renderStar(); renderInv();
+    renderBal(); renderTop(); renderList(); renderEx(); renderStar(); renderInv();
     if (csTab === 'market' && N.market && $('#mkGrid', root)) N.market.rerender();
+  }
+  /** Баланс НДН коинов и осколков — одной плашкой в заголовке, одинаково на всех трёх вкладках. */
+  function renderBal() {
+    const st = inv(), b = $('#csBal', root);
+    if (!b) return;
+    b.hidden = !st;
+    if (st) b.innerHTML = `<span>${I().ndn()}<b>${fmt(st.coins)}</b></span><span class="cs-hbal__sh">${I().shard()}<b>${fmt(st.shards || 0)}</b></span>`;
+    b.setAttribute('aria-label', st ? `${st.coins} НДН коинов, ${st.shards || 0} осколков` : '');
   }
   function renderTop() {
     const box = $('#csTop', root);
@@ -475,9 +487,6 @@
     const e = cat().earn, d = st.day, t = I().today();
     const chip = (ok, label) => `<span class="cs-chip${ok ? ' ok' : ''}">${ok ? ic('check') : ''}${label}</span>`;
     box.innerHTML = `<section class="cs-bal glass">
-      <div class="cs-bal__row"><span class="cs-bal__ico">${I().ndn()}</span>
-        <div class="cs-bal__t"><b class="cs-bal__n">${fmt(st.coins)}</b><span>НДН коинов</span></div>
-        <span class="cs-bal__sh">${I().shard()}<b>${fmt(st.shards || 0)}</b><small>осколков</small></span></div>
       <div class="cs-today"><div class="cs-today__h"><span>Сегодня</span><b>+${t.got} из ${t.max}</b></div>
         <div class="bar"><i style="width:${t.max ? Math.min(100, (t.got / t.max) * 100) : 0}%"></i></div>
         <div class="cs-chips">
@@ -495,7 +504,7 @@
       const L = c.look || {};
       const free = (st && st.free && st.free[id]) || 0;
       const left = c.limit && st ? c.limit - (st.opened[id] || 0) : 0;
-      const p = pityText(id, c);
+      const p = pityHtml(id, c);
       const afford = !st || free || st.coins >= c.price;
       const n = many(), ten = !c.pass && c.price > 0 && (!c.limit || left >= n);
       const cost10 = st ? costOf(id, n) : c.price * n;
@@ -510,11 +519,11 @@
         </div>
         <div class="cs-card__more">
           ${oddsHtml(c)}
-          ${p ? `<p class="cs-pity">Гарант: ${p}</p>` : ''}
+          ${p}
           <div class="cs-card__btns">
             ${btn}
             ${ten ? `<button class="btn btn-glass cs-ten${!st || st.coins >= cost10 ? '' : ' cant'}" data-open10="${id}">×${n} · ${cost10 ? `${I().ndn()}${cost10}` : 'бесплатно'}</button>` : ''}
-            <button class="btn btn-glass cs-what-btn${ten ? ' ic-only' : ''}" data-what="${id}" aria-label="Что внутри">${ten ? ic('info') : 'Что внутри'}</button>
+            <button class="btn btn-glass cs-what-btn ic-only" data-what="${id}" aria-label="Что внутри">${ic('info')}</button>
           </div>
         </div>
       </article>`;
@@ -565,14 +574,15 @@
   function renderStar() {
     const box = $('#csStar', root);
     if (!N.stars || !starItems().length) { box.innerHTML = ''; return; }
-    box.innerHTML = `<h2 class="section-title">Эксклюзивы за звёзды</h2><div class="upg-list">${starItems().map((x) => {
+    // крупные карточки в две колонки: картинку легендарной вещи должно быть видно
+    const Q = I().qual(4);
+    box.innerHTML = `<h2 class="section-title">Эксклюзивы за звёзды</h2><div class="cs-stars">${starItems().map((x) => {
       const th = N.kotek.artUrl(x.id, true), own = hasStar(x.id);
-      return `<div class="upg glass kt-item is-star" data-star="${x.id}" data-art="${x.id}" role="button" tabindex="0">
-        ${th ? `<div class="em kt-thumb"><img src="${th}" alt="" decoding="async"></div>` : `<div class="em" style="--c:#ffd27a">${ic('star')}</div>`}
-        <div class="t"><b>${esc(x.name)}</b><span>Легендарный · ${esc(cat().slots[x.slot].name.toLowerCase())}</span><span class="lv">Только за звёзды</span></div>
-        ${own ? '<button class="buy" disabled>Есть</button>' : `<div class="kt-buys">
-          <button class="buy star lg-btn" data-star-buy="${x.id}" aria-label="Купить за звёзды">${ic('starf')}${N.stars.itemPrice(x.id) || x.stars || ''}</button>
-          ${isMod() ? `<button class="buy ndn-buy${inv().coins < modPrice(x) ? ' cant' : ''}" data-mod-buy="${x.id}" aria-label="Купить за НДН коины (модераторам)">${I().ndn()}${modPrice(x)}</button>` : ''}</div>`}
+      return `<div class="cs-star glass" style="--q:${Q.color}" data-star="${x.id}" data-art="${x.id}" role="button" tabindex="0" aria-label="${esc(x.name)}">
+        <span class="cs-star__img">${th ? `<img src="${th}" alt="" decoding="async">` : ic('star')}</span>
+        ${I().pips(4)}<b class="cs-star__n">${esc(x.name)}</b><span class="cs-star__s">${esc(cat().slots[x.slot].name)}</span>
+        ${own ? '<button class="buy cs-star__b" disabled>Есть</button>' : `<button class="buy star lg-btn cs-star__b" data-star-buy="${x.id}" aria-label="Купить за звёзды">${ic('starf')}${N.stars.itemPrice(x.id) || x.stars || ''}</button>
+          ${isMod() ? `<button class="buy ndn-buy cs-star__b${inv().coins < modPrice(x) ? ' cant' : ''}" data-mod-buy="${x.id}" aria-label="Купить за НДН коины (модераторам)">${I().ndn()}${modPrice(x)}</button>` : ''}`}
       </div>`;
     }).join('')}</div>`;
   }

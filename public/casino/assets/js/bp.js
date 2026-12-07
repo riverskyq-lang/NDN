@@ -347,7 +347,8 @@
       <div class="bp-head__top"><span class="bp-season">${ic('ticket')} Сезон ${m.n}</span><span class="bp-left">${ic('clock')} ещё ${left(m.endsAt)}</span>
         <button class="icon-btn bp-info" data-bp="rules" aria-label="Как это работает">${ic('info')}</button></div>
       <div class="bp-head__row">
-        <div class="bp-lvl"><b>${m.lvl}</b><small>уровень</small></div>
+        <div class="bp-lvl"><b>${m.lvl}</b><small>уровень</small>
+          ${!max && (m.lb || 0) < C.buyLevel.max ? `<button class="bp-lvlbuy" data-bp="level" aria-label="Купить уровень за ${C.buyLevel.ndn} НДН коинов">${ic('plus')}</button>` : ''}</div>
         <div class="bp-head__t"><b>${max ? 'Все уровни пройдены!' : `До ${m.lvl + 1}-го уровня`}</b>
           <div class="bar"><i style="width:${Math.min(100, (inLvl / need) * 100)}%"></i></div>
           <span>${max ? `${inLvl} / ${need} опыта до бонуса: ${C.after.ndn} НДН коинов` : `${inLvl} / ${need} опыта`}</span></div>
@@ -355,7 +356,6 @@
       <div class="bp-head__btns">
         ${ready ? `<button class="btn btn-primary bp-all" data-bp="all">${ic('gift')} Забрать всё · ${ready}</button>` : ''}
         ${m.paid ? `<span class="bp-paid">${ic('starf')} Платный пасс</span>` : `<button class="btn lg-btn bp-buy" data-bp="buy">${ic('starf')} Платный пасс</button>`}
-        ${!max && (m.lb || 0) < C.buyLevel.max ? `<button class="btn btn-glass bp-lvlbuy" data-bp="level">+1 ур. · ${I().ndn()}${C.buyLevel.ndn}</button>` : ''}
       </div>
     </section>`;
   }
@@ -382,13 +382,15 @@
     for (let l = 1; l <= C.levels; l++) {
       cols += `<div class="bp-col${l <= m.lvl ? ' on' : ''}${l === m.lvl + 1 ? ' next' : ''}" data-l="${l}">${cell('f', l)}<span class="bp-node"><b>${l}</b></span>${cell('p', l)}</div>`;
     }
-    box.innerHTML = `<div class="bp-trackwrap"><div class="bp-labels"><span>Бесплатно</span><span></span><span>${m.paid ? 'Платно' : `Платно ${ic('lock')}`}</span></div>
+    box.innerHTML = `<div class="bp-trackwrap"><span class="bp-lab">Бесплатно</span><span class="bp-lab bp-lab--p">${m.paid ? 'Платно' : `${ic('lock')} Платно`}</span>
       <div class="bp-track">${cols}<div class="bp-col bp-end"><span class="bp-end__t">${ic('trophy')}<b>после ${C.levels}-го</b><small>${C.after.ndn} НДН коинов за каждые ${C.after.xp} опыта</small></span></div></div></div>`;
     const tr = $('.bp-track', box);
     if (first) {
       first = false;
-      const col = $(`.bp-col[data-l="${Math.max(1, Math.min(C.levels, m.lvl))}"]`, tr);
-      if (col) tr.scrollLeft = col.offsetLeft - tr.clientWidth / 2 + col.offsetWidth / 2;
+      // к первой награде, которую можно забрать, иначе к текущему уровню
+      const rd = $('.bp-cell.ready', tr);
+      const col = rd ? rd.closest('.bp-col') : $(`.bp-col[data-l="${Math.max(1, Math.min(C.levels, m.lvl))}"]`, tr);
+      if (col) tr.scrollLeft = col.offsetLeft - (rd ? 12 : tr.clientWidth / 2 - col.offsetWidth / 2);
     } else tr.scrollLeft = sx;
   }
   const fmtv = (v) => (v >= 10000 ? short(v) : fmt(v));
@@ -396,8 +398,8 @@
     const v = Math.min(t.n, progress(t, season));
     return `<div class="bp-task${done ? ' done' : ''}${lock ? ' lock' : ''}">
       <span class="bp-task__ic">${done ? ic('check') : lock ? ic('lock') : ''}</span>
-      <div class="t"><b>${esc(t.t)}</b><div class="bar"><i style="width:${done ? 100 : Math.min(100, (v / t.n) * 100)}%"></i></div>
-        <span>${done ? 'Готово' : t.n === 1 ? 'Ещё не сделано' : `${fmtv(v)} / ${fmtv(t.n)}`}</span></div>
+      <div class="t"><b>${esc(t.t)}</b>${t.n === 1 ? '' : `<div class="bar"><i style="width:${done ? 100 : Math.min(100, (v / t.n) * 100)}%"></i></div>
+        <span>${done ? 'Готово' : `${fmtv(v)} / ${fmtv(t.n)}`}</span>`}</div>
       <span class="bp-xp">+${xp}</span></div>`;
   }
   function renderTasks() {
@@ -406,16 +408,18 @@
     if (!live()) { box.innerHTML = ''; return; }
     const C = cfg(), m = me(), T = taskMap();
     const sDone = m.sd.length;
+    // выполненные вниз, порядок остальных не меняется
+    const down = (list, isDone) => list.filter((x) => !isDone(x)).concat(list.filter(isDone));
     box.innerHTML = `
       <h2 class="section-title bp-h">Задания дня <small>новые через ${left(nextDay())}</small></h2>
       <div class="bp-tasks glass">
-        ${taskRow({ t: 'Зайти в игру', n: 1, c: 'login' }, C.login, m.login, false, false)}
-        ${m.tasks.daily.map((id) => taskRow(T[id], C.taskXp, m.dd.includes(id), false, false)).join('')}
+        ${down([null, ...m.tasks.daily], (id) => (id ? m.dd.includes(id) : m.login))
+          .map((id) => (id ? taskRow(T[id], C.taskXp, m.dd.includes(id), false, false) : taskRow({ t: 'Зайти в игру', n: 1, c: 'login' }, C.login, m.login, false, false))).join('')}
         <div class="bp-elite">${ic('starf')} ${m.paid ? 'Для платного пасса' : 'Для платного пасса, откроются после покупки'}</div>
-        ${m.tasks.elite.map((id) => taskRow(T[id], C.taskXp, m.paid && m.dd.includes(id), !m.paid, false)).join('')}
+        ${down(m.tasks.elite, (id) => m.paid && m.dd.includes(id)).map((id) => taskRow(T[id], C.taskXp, m.paid && m.dd.includes(id), !m.paid, false)).join('')}
       </div>
       <h2 class="section-title bp-h">Задания сезона <small>${sDone} из ${C.season.length}</small></h2>
-      <div class="bp-tasks glass">${C.season.map((t) => taskRow(t, C.seasonXp, m.sd.includes(t.id), false, true)).join('')}</div>`;
+      <div class="bp-tasks glass">${down(C.season, (t) => m.sd.includes(t.id)).map((t) => taskRow(t, C.seasonXp, m.sd.includes(t.id), false, true)).join('')}</div>`;
   }
 
   /* ---------- плашка в лобби ---------- */

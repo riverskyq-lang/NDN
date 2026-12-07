@@ -219,6 +219,8 @@
 
   /* ---------- вещь: карточка в сетке и описание ---------- */
   const isWorn = (u) => !!(inv && Object.values(inv.eq || {}).includes(u));
+  /** Точки редкости: 1–5 по качеству, чтобы редкость читалась не только по цвету. */
+  const pips = (q) => `<span class="q-pips" aria-hidden="true">${'<i></i>'.repeat(q + 1)}</span>`;
   function itemCard(x, opts = {}) {
     const it = item(x.it) || { name: '?' };
     const q = qual(x.q);
@@ -227,7 +229,7 @@
     return `<button class="iv-card${on ? ' on' : ''}" style="--q:${q.color}" ${opts.attr || `data-iv="${x.u}"`} data-art="${x.it}" type="button" aria-label="${esc(it.name)}, ${esc(q.name)}">
       <span class="iv-card__img">${th ? `<img src="${th}" alt="" decoding="async">` : ic('cat')}</span>
       ${x.lvl ? `<span class="iv-card__lvl">+${x.lvl}</span>` : ''}${x.lock ? `<span class="iv-card__lock">${ic('lock')}</span>` : ''}
-      <span class="iv-card__n">${esc(it.name)}</span>${on ? '<span class="iv-card__on">надето</span>' : ''}${x.listed && !opts.plain ? '<span class="iv-card__on iv-card__mk">на рынке</span>' : ''}
+      ${pips(x.q)}<span class="iv-card__n">${esc(it.name)}</span>${on ? '<span class="iv-card__on">надето</span>' : ''}${x.listed && !opts.plain ? '<span class="iv-card__on iv-card__mk">на рынке</span>' : ''}
     </button>`;
   }
   /** Строки статов: основной и подстаты. withReroll — кнопки перековки у подстатов. */
@@ -440,8 +442,7 @@
       $('#ivCount', el).textContent = '';
       return;
     }
-    link.innerHTML = `<a class="upg glass iv-golink" href="#/cases"><div class="em" style="--c:#5aa8ff">${ic('case')}</div>
-      <div class="t"><b>Кейсы</b><span>${inv ? `${ndn()}${fmt(inv.coins)} НДН коинов` : 'Новые окрасы и одежда'}</span></div>${ic('chev')}</a>`;
+    link.innerHTML = '';
     renderGrid(el);
   }
   function renderGrid(el) {
@@ -469,7 +470,7 @@
 
   N.inv = {
     init, refresh, call, setInv, bonus, caps, worn, wornIds, fed, tapped, syncSoon, exchange, exPrice, today, equip, errText,
-    ndn, shard, itemCard, statsHtml, titleHtml, openItem, sectionHtml, bind, render, num1, toastGot,
+    ndn, shard, pips, itemCard, statsHtml, titleHtml, openItem, sectionHtml, bind, render, num1, toastGot,
     onChange: (f) => { subs.add(f); return () => subs.delete(f); },
     item, qual, wear, user, get cat() { return cat; }, get state() { return inv; },
   };

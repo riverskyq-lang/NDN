@@ -59,14 +59,10 @@
     el.innerHTML = `<div id="mkHead"></div>
       <div class="mk-filters">
         <div class="seg" id="mkSlot"><button data-s="" class="on">Все</button><button data-s="skin">Окрасы</button><button data-s="body">Одежда</button></div>
-        <div class="mk-qs" id="mkQ"></div>
-        <div class="mk-sels"><select id="mkIt" aria-label="Вещь"></select>
-          <select id="mkSort" aria-label="Порядок"><option value="cheap">Сначала дешёвые</option><option value="dear">Сначала дорогие</option>
-            <option value="new">Сначала новые</option><option value="lvl">Выше уровень</option><option value="q">Лучше качество</option></select></div>
+        <button class="icon-btn glass mk-fbtn" id="mkF" type="button" aria-label="Фильтры и порядок">${ic('filter')}<i class="mk-fbtn__n" id="mkFn" hidden></i></button>
       </div>
       <div class="mk-grid" id="mkGrid"></div>
-      <div id="mkMine"></div>
-      <p class="footnote" id="mkFoot"></p>`;
+      <div id="mkMine"></div>`;
     $('#mkSlot', el).addEventListener('click', (e) => {
       const b = e.target.closest('[data-s]');
       if (!b) return;
@@ -74,18 +70,12 @@
       $$('#mkSlot button', el).forEach((x) => x.classList.toggle('on', x === b));
       N.haptic('light'); renderList();
     });
-    $('#mkQ', el).addEventListener('click', (e) => {
-      const b = e.target.closest('[data-q]');
-      if (!b) return;
-      F.q = +b.dataset.q; N.haptic('light'); renderList();
-    });
-    $('#mkIt', el).addEventListener('change', (e) => { F.it = e.target.value; renderList(); });
-    $('#mkSort', el).addEventListener('change', (e) => { F.sort = e.target.value; renderList(); });
-    $('#mkSort', el).value = F.sort;
+    $('#mkF', el).addEventListener('click', filterSheet);
     el.addEventListener('click', (e) => {
       if (e.target.closest('[data-login]')) { N.account.openAuth(); return; }
       if (e.target.closest('[data-mk-reload]')) { N.haptic('light'); load(); return; }
       if (e.target.closest('[data-mk-rules]')) { rulesSheet(); return; }
+      if (e.target.closest('[data-mk-sell]')) { sellPicker(); return; }
       const l = e.target.closest('[data-lot]');
       if (l) { openLot(l.dataset.lot); return; }
       const c = e.target.closest('[data-cancel]');
@@ -98,8 +88,7 @@
 
   function render() {
     if (!root || !I().cat) return;
-    renderHead(); renderQ(); renderItems(); renderList(); renderMine();
-    $('#mkFoot', root).textContent = `Комиссия ${Math.round(rules().fee * 100)}% с продажи сгорает. Лот висит ${rules().days} дней, потом вещь возвращается. Эксклюзивы за звёзды и награды за достижения не продаются.`;
+    renderHead(); renderList(); renderMine();
   }
   function renderHead() {
     const box = $('#mkHead', root), st = I().state, a = access();
@@ -110,25 +99,46 @@
       return;
     }
     const buys = data && data.me ? data.me.buys : 0;
-    box.innerHTML = `<section class="cs-bal glass mk-head">
-      <div class="cs-bal__row"><span class="cs-bal__ico">${I().ndn()}</span>
-        <div class="cs-bal__t"><b class="cs-bal__n">${st ? fmt(st.coins) : '…'}</b><span>НДН коинов · покупок сегодня ${buys} из ${rules().buysPerDay}</span></div>
-        <button class="icon-btn glass" data-mk-reload aria-label="Обновить">${ic('refresh')}</button>
-        <button class="icon-btn glass" data-mk-rules aria-label="Правила рынка">${ic('info')}</button></div>
-      ${a && !a.ok ? `<p class="mk-warn">${esc(accessText(a))}</p>` : ''}
-    </section>`;
+    box.innerHTML = `<div class="mk-line"><span>Покупок сегодня <b>${buys} из ${rules().buysPerDay}</b></span>
+        <button class="icon-btn glass" data-mk-reload aria-label="Обновить">${ic('refresh')}</button></div>
+      ${a && !a.ok ? `<p class="mk-warn">${esc(accessText(a))}</p>` : ''}`;
   }
-  function renderQ() {
-    const qs = I().cat.qualities;
-    $('#mkQ', root).innerHTML = `<button data-q="-1" class="mk-q${F.q < 0 ? ' on' : ''}">Любое</button>` + qs.map((q, i) =>
-      `<button data-q="${i}" class="mk-q${F.q === i ? ' on' : ''}" style="--q:${q.color}"><i></i>${esc(q.name)}</button>`).join('');
-  }
-  function renderItems() {
-    const sel = $('#mkIt', root);
+  /* ---------- фильтры: редкость, вещь и порядок — в окне, на экране один ряд ---------- */
+  const SORTS = [['cheap', 'Сначала дешёвые'], ['dear', 'Сначала дорогие'], ['new', 'Сначала новые'], ['lvl', 'Выше уровень'], ['q', 'Лучше качество']];
+  const qChips = () => `<button data-q="-1" class="mk-q${F.q < 0 ? ' on' : ''}" type="button">Любое</button>` + I().cat.qualities.map((q, i) =>
+    `<button data-q="${i}" class="mk-q${F.q === i ? ' on' : ''}" style="--q:${q.color}" type="button"><i></i>${esc(q.name)}</button>`).join('');
+  const itemOpts = () => {
     const ids = [...new Set(((data && data.list) || []).map((x) => x.item.it))]
       .filter((id) => I().item(id) && (!F.slot || I().item(id).slot === F.slot))
       .sort((a, b) => I().item(a).name.localeCompare(I().item(b).name, 'ru'));
-    sel.innerHTML = `<option value="">Любая вещь</option>` + ids.map((id) => `<option value="${id}"${F.it === id ? ' selected' : ''}>${esc(I().item(id).name)}</option>`).join('');
+    return `<option value="">Любая вещь</option>` + ids.map((id) => `<option value="${id}"${F.it === id ? ' selected' : ''}>${esc(I().item(id).name)}</option>`).join('');
+  };
+  function filterSheet() {
+    N.haptic('light');
+    N.sheet({
+      html: `<h2>Фильтры</h2>
+        <div class="field-label"><span>Редкость</span></div><div class="mk-qs" id="mkQ">${qChips()}</div>
+        <div class="field-label" style="margin-top:14px"><span>Вещь</span></div>
+        <div class="mk-sels"><select id="mkIt" aria-label="Вещь">${itemOpts()}</select></div>
+        <div class="field-label" style="margin-top:14px"><span>Порядок</span></div>
+        <div class="mk-sels"><select id="mkSort" aria-label="Порядок">${SORTS.map(([k, n]) => `<option value="${k}"${F.sort === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`,
+      actions: [{ label: 'Сбросить', value: 'reset' }, { label: 'Готово', cls: 'btn-primary' }],
+      onOpen(wrap) {
+        $('#mkQ', wrap).addEventListener('click', (e) => {
+          const b = e.target.closest('[data-q]');
+          if (!b) return;
+          F.q = +b.dataset.q; N.haptic('light');
+          $('#mkQ', wrap).innerHTML = qChips(); renderList();
+        });
+        $('#mkIt', wrap).addEventListener('change', (e) => { F.it = e.target.value; renderList(); });
+        $('#mkSort', wrap).addEventListener('change', (e) => { F.sort = e.target.value; renderList(); });
+      },
+    }).then((v) => { if (v === 'reset') { F.q = -1; F.it = ''; F.sort = 'cheap'; renderList(); } });
+  }
+  /** Сколько фильтров из окна включено — цифра на кнопке. */
+  function renderFbadge() {
+    const n = (F.q >= 0 ? 1 : 0) + (F.it ? 1 : 0) + (F.sort !== 'cheap' ? 1 : 0), b = $('#mkFn', root);
+    if (b) { b.hidden = !n; b.textContent = n; }
   }
   function filtered() {
     let list = ((data && data.list) || []).filter((x) => {
@@ -148,17 +158,18 @@
     const it = I().item(x.item.it), q = I().qual(x.item.q), w = I().wear(x.item.w);
     const th = N.kotek && N.kotek.artUrl(x.item.it, true);
     const mine = data && data.me && data.me.lots.includes(x.id);
+    const avg = avgOf(x.item.it, x.item.q), cheap = !mine && avg && x.price <= avg[0] * 0.9;   // заметно дешевле средней цены продаж
     return `<button class="iv-card mk-lot" style="--q:${q.color}" data-lot="${x.id}" data-art="${x.item.it}" type="button" aria-label="${esc(it.name)}, ${esc(q.name)}, ${x.price} НДН коинов">
       <span class="iv-card__img">${th ? `<img src="${th}" alt="" decoding="async">` : ic('cat')}</span>
-      ${x.item.lvl ? `<span class="iv-card__lvl">+${x.item.lvl}</span>` : ''}${mine ? '<span class="mk-lot__mine">твой</span>' : ''}
-      <span class="iv-card__n">${esc(it.name)}</span>
+      ${x.item.lvl ? `<span class="iv-card__lvl">+${x.item.lvl}</span>` : ''}${mine ? '<span class="mk-lot__mine">твой</span>' : cheap ? '<span class="mk-lot__mine mk-lot__deal">ниже средней</span>' : ''}
+      ${I().pips(x.item.q)}<span class="iv-card__n">${esc(it.name)}</span>
       <span class="mk-lot__w">${esc(w.name)}</span>
       <span class="mk-lot__p">${I().ndn()}${fmt(x.price)}</span>
     </button>`;
   }
   function renderList() {
     if (!root) return;
-    renderQ();
+    renderFbadge();
     const g = $('#mkGrid', root);
     if (!data) { g.innerHTML = '<p class="iv-none">Загружаю рынок…</p>'; return; }
     if (data.err) { g.innerHTML = '<p class="iv-none">Рынок не загрузился. <button class="linkish" type="button" data-mk-reload>Ещё раз</button></p>'; return; }
@@ -178,7 +189,8 @@
         return `<div class="upg glass mk-mine"><span class="mk-mine__img" style="--q:${q.color}">${th ? `<img src="${th}" alt="" decoding="async">` : ''}</span>
           <div class="t"><b style="color:${q.color}">${esc(it.name)}${x.item.lvl ? ` +${x.item.lvl}` : ''}</b><span>${I().ndn()}${fmt(x.price)} · снимется ${leftText(x.exp)}</span></div>
           <button class="buy" data-cancel="${x.id}">Снять</button></div>`;
-      }).join('')}</div>` : `<a class="upg glass iv-golink" href="#/kotek"><div class="em" style="--c:#4d8dff">${I().ndn()}</div><div class="t"><b>Продать вещь</b><span>Открой вещь в инвентаре во вкладке «Котэк» → «Продать на рынке»</span></div>${ic('chev')}</a>`}
+      }).join('')}</div>` : ''}
+      ${mine.length < rules().maxMine ? `<button class="btn btn-glass block mk-sellbtn" data-mk-sell type="button">${ic('plus')} Продать вещь</button>` : ''}
       ${sales.length ? `<h2 class="section-title">Мои продажи</h2><div class="mk-sales glass">${sales.map((x) => {
         const it = I().item(x.it) || { name: '?' }, q = I().qual(x.q);
         return `<div><span style="color:${q.color}">${esc(it.name)}</span><b>${I().ndn()}+${fmt(x.got)}</b><small>${fmt(x.price)} − ${fmt(x.price - x.got)} комиссия</small></div>`;
@@ -303,6 +315,30 @@
     });
   }
 
+  /** «Продать вещь»: выбор из инвентаря того, что можно выставить, дальше обычное окно продажи. */
+  function sellPicker() {
+    if (!I().user()) { N.account.openAuth(); return; }
+    const a = access();
+    if (a && !a.ok) { N.haptic('error'); N.toast(esc(accessText(a)), 'lose long'); return; }
+    const st = I().state, wornU = new Set(Object.values((st && st.eq) || {}));
+    const ok = (x) => { const it = I().item(x.it); return it && (!it.bound || x.tr) && !x.listed && !x.lock && !wornU.has(x.u); };
+    const list = ((st && st.items) || []).filter(ok).sort((p, q) => q.q - p.q || (q.lvl || 0) - (p.lvl || 0));
+    N.haptic('light');
+    N.sheet({
+      html: `<h2>Что продаём?</h2>${list.length ? `<div class="iv-grid mk-pick">${list.map((x) => I().itemCard(x, { attr: `data-pick="${x.u}"`, plain: true })).join('')}</div>`
+        : '<p>Продавать нечего: надетое, вещи под замком, эксклюзивы и награды на рынок не выставить.</p>'}`,
+      actions: [{ label: 'Закрыть' }],
+      onOpen(wrap, close) {
+        wrap.addEventListener('click', (e) => {
+          const p = e.target.closest('[data-pick]');
+          if (!p) return;
+          const x = list.find((i) => i.u === p.dataset.pick);
+          close(null);
+          if (x) setTimeout(() => sell(x), 300);
+        });
+      },
+    });
+  }
   function rulesSheet() {
     const R = rules();
     N.haptic('light');
