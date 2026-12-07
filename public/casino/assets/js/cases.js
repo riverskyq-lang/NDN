@@ -76,6 +76,7 @@
 
   /* ---------- открытие ---------- */
   let busy = false;
+  let live = null;   // закрыть открытое окно кейса (при уходе со вкладки)
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const many = () => cat().openMany || 10;
   /** Сколько НДН коинов стоит открыть n штук (бесплатные открытия идут первыми). */
@@ -148,11 +149,13 @@
     requestAnimationFrame(() => ov.classList.add('in'));
     N.haptic('medium');
 
-    let skip = false, done = false, raf = 0;
+    let skip = false, done = false, gone = false, raf = 0;
     const status = $('.co-status', ov);
     const finish = () => { if (done) return; done = true; cancelAnimationFrame(raf); };
     $('.co-skip', ov).addEventListener('click', () => { skip = true; N.haptic('light'); });
     const close = () => {
+      if (gone) return;
+      gone = true; live = null;
       finish();
       ov.classList.remove('in');
       ov.classList.add('out');
@@ -162,6 +165,7 @@
     };
     const onKey = (e) => { if (e.key === 'Escape' && ov.classList.contains('s-res')) close(); };
     document.addEventListener('keydown', onKey);
+    live = () => { skip = true; close(); };
 
     // сервер выбирает вещь, пока коробка трясётся
     const shake = (async () => {
@@ -170,6 +174,7 @@
       for (let i = 0; i < 5 && !skip; i++) { N.audio.thunk(); N.haptic('light'); await wait(190 - i * 18); }
     })();
     const [r] = await Promise.all([I().call('inv/open', { case: id, ...(slot ? { slot } : {}) }, { quiet: true }).then((x) => x || { error: true }), shake]);
+    if (gone) return;   // ушли со вкладки — вещь уже в инвентаре, окно закрыто
     if (!r || r.error || !r.item) {
       close();
       N.toast('Не получилось открыть кейс. Проверь интернет и попробуй ещё', 'lose');
@@ -185,6 +190,7 @@
     N.audio.whoosh();
     N.haptic('heavy');
     await wait(skip ? 0 : 420);
+    if (gone) return;
 
     // лента
     const track = $('.co-track', ov), strip = $('.co-strip', ov);
@@ -218,7 +224,7 @@
     await new Promise((res) => {
       const t0 = performance.now();
       const step = (now) => {
-        if (skip) { at(target); res(); return; }
+        if (skip || gone) { at(target); res(); return; }
         const t = (now - t0) / DUR;
         if (t < 1) { at((target + over) * (1 - Math.pow(1 - t, 4))); raf = requestAnimationFrame(step); return; }
         const b = Math.min(1, (now - t0 - DUR) / BACK);
@@ -228,9 +234,11 @@
       };
       raf = requestAnimationFrame(step);
     });
+    if (gone) return;
     if (cards[WIN]) cards[WIN].classList.add('win');
     N.haptic('medium');
     await wait(skip ? 0 : 650);
+    if (gone) return;
     reveal(ov, win, id, close, slot);
   }
 
@@ -252,10 +260,12 @@
     ov.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
     requestAnimationFrame(() => ov.classList.add('in'));
     N.haptic('medium');
-    let skip = false;
+    let skip = false, gone = false;
     const status = $('.co-status', ov);
     $('.co-skip', ov).addEventListener('click', () => { skip = true; N.haptic('light'); });
     const close = () => {
+      if (gone) return;
+      gone = true; live = null;
       ov.classList.remove('in'); ov.classList.add('out');
       setTimeout(() => ov.remove(), 320);
       busy = false;
@@ -263,12 +273,14 @@
     };
     const onKey = (e) => { if (e.key === 'Escape' && ov.classList.contains('s-res')) close(); };
     document.addEventListener('keydown', onKey);
+    live = () => { skip = true; close(); };
     const shake = (async () => {
       await wait(450);
       ov.classList.add('shake');
       for (let i = 0; i < 6 && !skip; i++) { N.audio.thunk(); N.haptic('light'); await wait(170 - i * 14); }
     })();
     const [r] = await Promise.all([I().call('inv/open', { case: id, n }, { quiet: true }), shake]);
+    if (gone) return;
     if (!r || !r.items) {
       close();
       N.toast('Не получилось открыть кейсы. Проверь интернет и попробуй ещё', 'lose');
@@ -281,6 +293,7 @@
     ov.classList.add('burst');
     N.audio.cash(); N.audio.whoosh(); N.haptic('heavy');
     await wait(skip ? 0 : 420);
+    if (gone) return;
     ov.classList.remove('s-box', 'burst');
     ov.classList.add('s-grid');
     status.textContent = 'Выпало';
@@ -295,6 +308,7 @@
     const cards = $$('.co-g', grid);
     for (let i = 0; i < cards.length; i++) {
       if (!skip) await wait(i === cards.length - 1 && list[i].q >= 3 ? 520 : 170);
+      if (gone) return;
       cards[i].classList.add('flip');
       const q = list[i].q;
       if (!skip) {
@@ -325,7 +339,7 @@
       if (g && ov.classList.contains('s-res')) { N.haptic('light'); I().openItem(g.dataset.u); return; }
       const b = e.target.closest('[data-co]');
       if (!b) return;
-      if (b.dataset.co === 'again') { close(); setTimeout(() => openMany(id), 340); }
+      if (b.dataset.co === 'again') { close(); setTimeout(() => { if (N.current === 'cases') openMany(id); }, 340); }
       else close();
     });
   }
@@ -363,7 +377,7 @@
       if (!b) return;
       const a = b.dataset.co;
       if (a === 'wear') { close(); await I().equip(it.slot, x.u); N.toast(`Надето: <b style="color:${q.color}">${esc(it.name)}</b>`, 'win'); }
-      else if (a === 'again') { close(); setTimeout(() => openCase(caseId, c.pick ? null : slot), 340); }
+      else if (a === 'again') { close(); setTimeout(() => { if (N.current === 'cases') openCase(caseId, c.pick ? null : slot); }, 340); }
       else close();
     });
   }
@@ -424,7 +438,7 @@
     render();
     if (I().user() && !inv()) I().refresh();
   }
-  function unmount() { if (off) off(); if (offBal) offBal(); off = offBal = null; root = null; if (N.market) N.market.unmount(); if (N.bp) N.bp.unmount(); }
+  function unmount() { if (live) live(); if (off) off(); if (offBal) offBal(); off = offBal = null; root = null; if (N.market) N.market.unmount(); if (N.bp) N.bp.unmount(); }
   /** Переключатель «Кейсы | Пасс | Рынок»: пасс и рынок монтируются, только когда открыты. */
   const SEG = { cases: 'Кейсы', pass: 'Пасс', market: 'Рынок' };
   const TITLE = { cases: 'Кейсы', pass: 'Батлпасс', market: 'Рынок' };

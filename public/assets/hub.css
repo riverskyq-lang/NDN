@@ -236,9 +236,10 @@ input,textarea{font:inherit;color:inherit}
 .foot{margin:40px 4px 0;text-align:center;color:var(--ink-4);font-size:13px;line-height:1.5}
 .foot__motto{margin:0 0 6px;font:700 18px/1.2 var(--display);color:var(--ink-3);letter-spacing:.005em}
 .foot p{margin:0}
-.foot__suggest{margin-top:18px;padding:6px 10px;border-radius:8px;font-size:12.5px;color:var(--ink-4);text-decoration:underline dotted;text-underline-offset:3px;opacity:.75}
-.foot__suggest:active{opacity:1}
-@media (hover:hover){.foot__suggest:hover{opacity:1;color:var(--ink-3)}}
+.foot__suggest{margin-top:18px;min-height:40px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:600;color:var(--ink-3);
+  background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09);transition:color .2s ease,background .2s ease,transform .2s var(--spring)}
+.foot__suggest:active{transform:scale(.95)}
+@media (hover:hover){.foot__suggest:hover{color:var(--ink);background:rgba(255,255,255,.09)}}
 .mod-btn--ok{color:var(--ink-2);background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
 .sug-form textarea{display:block;width:100%;min-height:110px;padding:12px 14px;border:0;border-radius:16px;resize:vertical;font-size:16px;line-height:1.45;color:var(--ink);
   background:rgba(0,0,0,.3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);outline:none}
