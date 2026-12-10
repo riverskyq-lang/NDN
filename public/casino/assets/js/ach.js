@@ -1,4 +1,5 @@
-/* Достижения: 50 штук с наградами монетами, за некоторые — вещь для котэка.
+/* Достижения: 50 штук с наградами монетами, за некоторые — вещь для котэка. Ещё 36 — за новеллу (/novella/):
+   их получают в новелле, сюда они приходят из localStorage `ndn.novella.v2`, награда — только 10 НДН коинов от сервера.
    Получаются один раз и хранятся в сохранении (S.ach = { id: когда }), поэтому едут в облако вместе с прогрессом
    и видны другим игрокам в статистике. */
 (() => {
@@ -12,12 +13,16 @@
   const F = TR.flags;
 
   const GAMES = ['slots', 'crash', 'mines', 'plinko', 'dice', 'bj', 'durak'];
+  // новелла пишет полученные достижения в ndn.novella.v2 → { ach: { id: когда } }; раздел виден, только если новеллу открывали
+  const novel = () => { try { return (JSON.parse(localStorage.getItem('ndn.novella.v2')) || {}).ach || {}; } catch (e) { return {}; } };
+  const NOVEL_OPEN = (() => { try { return !!localStorage.getItem('ndn.novella.v2'); } catch (e) { return false; } })();
+  const ndnIc = (cls = '') => `<svg class="coin ndn ${cls}" aria-hidden="true"><use href="#i-ndn"/></svg>`;
   const lore = () => { try { return JSON.parse(localStorage.getItem('ndn.lore.v1')) || {}; } catch (e) { return {}; } };
   const social = () => (N.account && N.account.social) || null;
   const T = () => S.tapper;
   const K = () => S.kotek;
   const lvl = () => N.tapper.levelIndex() + 1;
-  const done = () => Object.keys(S.ach).filter((id) => BY[id]).length;
+  const done = () => Object.keys(S.ach).filter((id) => LIST.some((a) => a.id === id)).length;
 
   // p — прогресс [сейчас, цель]; ok — выполнено. g — раздел; r — награда; item — вещь котэка
   const LIST = [
@@ -80,7 +85,48 @@
     { id: 'top10', g: 'Аккаунт', n: 'В десятке', d: 'Попасть в топ-10 рейтинга, где больше 10 игроков', r: 1e6, ok: () => F.top10 },
     { id: 'ach_25', g: 'Аккаунт', n: 'Тру фан', d: 'Получить 25 достижений', r: 1e6, item: 'badge', p: () => [done(), 25] },
   ];
-  const BY = Object.fromEntries(LIST.map((a) => [a.id, a]));
+  // новелла: те же id и названия, что ACH в dev/novella/template.html. Монет казино не дают (r: 0), только 10 НДН коинов.
+  const NOVEL = [
+    ['nv_knee', 'Так начинали многие', 'Получить концовку «Колено»'],
+    ['nv_kick', 'За дверью', 'Получить концовку «Кик»'],
+    ['nv_vlad_ok', 'Повесили, но позвали', 'Концовка «Мирный житель»'],
+    ['nv_vlad', 'Это не я', 'Концовка «Дон»'],
+    ['nv_vita_ok', 'Здороваются первыми', 'Концовка «Свой человек»'],
+    ['nv_vita', 'Модерка', 'Концовка «Модерка»'],
+    ['nv_polina_ok', 'Кружок для истории', 'Концовка «Кружок для истории»'],
+    ['nv_polina', 'Вардан ответил', 'Концовка «Вардан ответил»'],
+    ['nv_ds_ok', 'Холостяк', 'Концовка «Холостяк»'],
+    ['nv_ds', 'Парень молодой', 'Концовка «Парень молодой»'],
+    ['nv_old', 'Настоящий олд', 'Секретная концовка', 1],
+    ['nv_all_end', 'Все пути', 'Собрать все 11 концовок'],
+    ['nv_lore_found', 'Завет', 'Узнать, почему чат «не для нью»'],
+    ['nv_lore_ban', 'Разбаньте Виталию', 'Узнать, за что забанили Виталию'],
+    ['nv_lore_vardan', 'Кто такой Вардан', 'Спросить про Вардана'],
+    ['nv_lore_kap', 'Даниил, не Данила', 'Узнать имя Капчука'],
+    ['nv_lore_album', 'Муфыка кофки бильяфт', 'Узнать историю альбома'],
+    ['nv_lore_ds', 'Вторая жизнь', 'Узнать, почему все сидят в дс'],
+    ['nv_lore_all', 'Ходячий лор', 'Расспросить про все шесть тем'],
+    ['nv_ban_full', 'История с Пановым', 'Услышать от Виталии всю историю бана'],
+    ['nv_srach', 'Великий срач', 'Узнать, что было 22 октября'],
+    ['nv_fest', 'Реди фест', 'Услышать, как Полина передала плакат'],
+    ['nv_bojtes', 'Бойтесь', 'Представиться, как в первую ночь'],
+    ['nv_kotiki', 'Четыре кота', 'Зайти в чат со стикером'],
+    ['nv_gerda_don', 'Я тибя запомнила', 'Вычислить Дона в первой же партии'],
+    ['nv_hanged', 'Плагиат', 'Сказать «это не я» и быть повешенным'],
+    ['nv_uganda', 'Указ президента Уганды', 'Разбанить Виталию указом'],
+    ['nv_vardan_text', 'Без «заебал» в конце', 'Помочь Полине с новым текстом для Вардана'],
+    ['nv_ublyudok', 'Милый ублюдок', 'Предложить текст в стиле Влада'],
+    ['nv_sang', 'Голос НДН', 'Спеть в войсе'],
+    ['nv_house', 'Кривая крыша', 'Построить дом рядом с Артуром'],
+    ['nv_peace', 'Усмиритель конфликтов', 'Помирить Артура и Калывана'],
+    ['nv_silent', 'Тишина хуже срача', 'Промолчать, когда все ругаются'],
+    ['nv_eeee', 'Еееее', 'Вспомнить первые слова чата'],
+    ['nv_feb15', 'Ночь на 15 февраля', 'Ответить, когда забанили Виталию'],
+    ['nv_routes', 'Был везде', 'Пройти все четыре пути второго дня'],
+  ].map(([id, n, d, secret]) => ({ id, g: 'Новелла', n, d, r: 0, nv: true, secret: !!secret, ok: () => !!novel()[id] }));
+  if (NOVEL_OPEN) LIST.push(...NOVEL);
+  const BY = Object.fromEntries([...LIST, ...NOVEL].map((a) => [a.id, a]));
+  const reward = (a) => (a.nv ? `${ndnIc('ti')}+10 НДН коинов` : `+${short(a.r)}`);
   const hasItem = (a) => !!(a.item && N.inv && N.inv.item(a.item));   // вещи убранных слотов не показываем
   const isDone = (a) => (a.ok ? !!a.ok() : (() => { const [c, g] = a.p(); return c >= g; })());
   const progress = (a) => (a.p ? a.p() : null);
@@ -134,12 +180,12 @@
     if (active) { N.audio.big(); N.haptic('success'); }
     N.fx.burst(innerWidth / 2, innerHeight * 0.35, Math.min(160, 60 + fresh.length * 10));
     if (fresh.length <= 2) {
-      fresh.forEach((a, i) => setTimeout(() => N.toast(`${ic('trophy', 'ti')} <b>${esc(a.n)}</b> · +${short(a.r)}${hasItem(a) && items.length ? ` и вещь для котэка` : ''}`, 'win long'), i * 600));
+      fresh.forEach((a, i) => setTimeout(() => N.toast(`${ic('trophy', 'ti')} <b>${esc(a.n)}</b> · ${reward(a)}${hasItem(a) && items.length ? ` и вещь для котэка` : ''}`, 'win long'), i * 600));
     } else {
       N.sheet({
         html: `${N.bigIco('trophy', '#ffd27a')}<h2 class="center">Новые достижения: ${fresh.length}</h2>
-          <p class="center">Награда: <b class="c-green">+${fmt(sum)}</b>${items.length ? `<br>Вещи для котэка: ${items.map(esc).join(', ')}` : ''}</p>
-          <div class="list glass ach-mini">${fresh.map((a) => `<div class="row"><span class="ic">${ic('trophy')}</span><span class="t">${esc(a.n)}<small>${esc(a.d)}</small></span><span class="r c-green">+${short(a.r)}</span></div>`).join('')}</div>`,
+          <p class="center">Награда: ${[sum > 0 ? `<b class="c-green">+${fmt(sum)}</b>` : '', fresh.some((a) => a.nv) ? `<b class="c-green">+${fresh.filter((a) => a.nv).length * 10} НДН коинов</b>` : ''].filter(Boolean).join(' и ')}${items.length ? `<br>Вещи для котэка: ${items.map(esc).join(', ')}` : ''}</p>
+          <div class="list glass ach-mini">${fresh.map((a) => `<div class="row"><span class="ic">${ic('trophy')}</span><span class="t">${esc(a.n)}<small>${esc(a.d)}</small></span><span class="r c-green">${reward(a)}</span></div>`).join('')}</div>`,
         actions: [{ label: 'Забрать', cls: 'btn-primary' }],
       });
     }
@@ -155,7 +201,7 @@
       <span class="ach__ic">${ic(got ? 'trophy' : hidden ? 'lock' : 'trophy')}</span>
       <span class="ach__t"><b>${hidden ? '???' : esc(a.n)}</b><small>${hidden ? 'Секретное достижение' : esc(a.d)}</small>
         ${pr && pr[1] > 1 ? `<span class="bar"><i style="width:${Math.min(100, (pr[0] / pr[1]) * 100).toFixed(1)}%"></i></span><small class="ach__p">${fmtP(Math.min(pr[0], pr[1]))} / ${fmtP(pr[1])}</small>` : ''}</span>
-      <span class="ach__r">${coin()}${short(a.r)}${hasItem(a) ? '<small>+ вещь котэку</small>' : ''}</span>
+      <span class="ach__r">${a.nv ? `${ndnIc()}10` : `${coin()}${short(a.r)}`}${hasItem(a) ? '<small>+ вещь котэку</small>' : ''}</span>
     </div>`;
   }
   function summaryHtml() {
@@ -169,7 +215,7 @@
   function openAll() {
     const groups = [...new Set(LIST.map((a) => a.g))];
     N.sheet({
-      html: `<h2>Достижения · ${done()} из ${LIST.length}</h2><p>За каждое дают монеты, за некоторые ещё и вещь для котэка. Каждое получаешь один раз.</p>
+      html: `<h2>Достижения · ${done()} из ${LIST.length}</h2><p>За каждое дают монеты, за некоторые ещё и вещь для котэка. Каждое получаешь один раз.${NOVEL_OPEN ? ' Достижения новеллы дают по 10 НДН коинов.' : ''}</p>
         ${groups.map((g) => `<h3 class="section-title">${g}</h3><div class="ach-list">${LIST.filter((a) => a.g === g).sort((x, y) => (S.ach[y.id] ? 1 : 0) - (S.ach[x.id] ? 1 : 0)).map((a) => rowHtml(a, !!S.ach[a.id])).join('')}</div>`).join('')}`,
       actions: [{ label: 'Закрыть', cls: 'btn-primary' }],
     });

@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>НДН: только по приглашению</title>
+<style>
+/* Стиль хаба и лора: тёмное «жидкое стекло». Шрифт и логотип — с сайта, а вне сайта из репозитория. */
+@font-face{font-family:"NDN Display";font-weight:700;font-display:swap;src:url(/assets/fonts/ndn-display-700.woff) format("woff"),url(https://raw.githubusercontent.com/riverskyq-lang/NDN/main/public/assets/fonts/ndn-display-700.woff) format("woff")}
+@font-face{font-family:"NDN Display";font-weight:800;font-display:swap;src:url(/assets/fonts/ndn-display-800.woff) format("woff"),url(https://raw.githubusercontent.com/riverskyq-lang/NDN/main/public/assets/fonts/ndn-display-800.woff) format("woff")}
+:root{--ink:#fff;--ink-2:rgba(255,255,255,.78);--ink-3:rgba(255,255,255,.56);--ink-4:rgba(255,255,255,.36);--rojo:#e3122c;--oro:#ffc21a;--line:rgba(255,255,255,.12);
+  --display:"NDN Display","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+  --text:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;--spring:cubic-bezier(.28,1.32,.5,1);color-scheme:dark}
+*{box-sizing:border-box}
+html{background:#000}
+body{margin:0;height:100vh;height:100dvh;overflow:hidden;background:#000;color:var(--ink);font:400 16px/1.5 var(--text);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--oro);outline-offset:3px;border-radius:12px}
+[hidden]{display:none!important}
+
+.sky{position:fixed;inset:0;overflow:hidden;pointer-events:none;transition:filter .8s}
+.sky i{position:absolute;width:120vmax;height:120vmax;border-radius:50%}
+.sky i:nth-child(1){left:-55vmax;top:-40vmax;background:radial-gradient(closest-side,rgba(227,18,44,.55),rgba(227,18,44,.18) 45%,transparent 72%);animation:a 38s ease-in-out infinite alternate}
+.sky i:nth-child(2){right:-60vmax;top:18vh;background:radial-gradient(closest-side,rgba(255,170,20,.42),rgba(255,140,0,.12) 45%,transparent 72%);animation:b 46s ease-in-out infinite alternate}
+.sky i:nth-child(3){left:-30vmax;bottom:-75vmax;background:radial-gradient(closest-side,rgba(150,10,70,.5),rgba(90,0,60,.16) 45%,transparent 72%);animation:c 52s ease-in-out infinite alternate}
+@keyframes a{to{transform:translate3d(28vmax,22vmax,0) scale(1.08)}}
+@keyframes b{to{transform:translate3d(-30vmax,26vmax,0) scale(.94)}}
+@keyframes c{to{transform:translate3d(24vmax,-30vmax,0) scale(1.12)}}
+body[data-mood=dark] .sky{filter:brightness(.3) saturate(.4)}
+
+.glass{position:relative;isolation:isolate;background:linear-gradient(175deg,rgba(255,255,255,.115),rgba(255,255,255,.045) 60%,rgba(255,255,255,.07));border-radius:22px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.24),inset 0 -1px 0 rgba(255,255,255,.05),0 22px 44px -24px rgba(0,0,0,.9)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+  background:linear-gradient(145deg,rgba(255,255,255,.62),rgba(255,255,255,.1) 28%,rgba(255,255,255,0) 52%,rgba(255,255,255,.12) 78%,rgba(255,255,255,.42));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+
+/* ——— заставка ——— */
+#home{position:relative;height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:32px 16px;text-align:center}
+#home>div{margin:auto 0;width:min(100%,480px)}
+.logo{position:relative;width:100%;aspect-ratio:900/429;filter:drop-shadow(0 16px 28px rgba(0,0,0,.65)) drop-shadow(0 0 34px rgba(227,18,44,.22))}
+.logo b{position:absolute;inset:0;display:grid;place-items:center;font:800 clamp(80px,26vw,130px)/1 var(--display)}
+.logo.ready b,.logo:not(.ready) span{display:none}
+.logo span{position:absolute;inset:0;-webkit-mask:var(--logo) center/contain no-repeat;mask:var(--logo) center/contain no-repeat}
+.logo span:nth-of-type(1){background:linear-gradient(168deg,#fff,rgba(255,250,246,.9) 38%,rgba(255,255,255,.74) 62%,rgba(255,246,236,.92))}
+.logo span:nth-of-type(2){background:linear-gradient(112deg,transparent 38%,rgba(255,255,255,.95) 46%,rgba(255,226,170,.75) 49%,transparent 58%);background-size:260% 100%;background-position:120% 0;mix-blend-mode:screen;animation:sheen 9s ease-in-out 1.2s infinite}
+@keyframes sheen{0%{background-position:120% 0}38%,100%{background-position:-60% 0}}
+h1{font:800 clamp(28px,8vw,42px)/1.05 var(--display);text-transform:uppercase;margin:18px 0 8px}
+.sub{color:var(--ink-3);margin:0 0 22px}
+.btn{display:block;width:100%;margin:10px 0;padding:15px 18px;font:800 19px/1.2 var(--display);text-transform:uppercase;letter-spacing:.02em;transition:transform .25s var(--spring)}
+.btn:active{transform:scale(.97)}
+.btn--main{background:linear-gradient(135deg,rgba(227,18,44,.9),rgba(227,18,44,.55))}
+.ends{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:20px 0 0;padding:0;list-style:none}
+.ends li{padding:5px 11px;border:1px solid var(--line);border-radius:99px;font-size:13px;color:var(--ink-4)}
+.ends li.got{color:#000;background:var(--oro);border-color:var(--oro)}
+.legend{font-size:13px;color:var(--ink-4);margin-top:18px}
+
+/* ——— игра ——— */
+#game{position:relative;height:100%;display:flex;flex-direction:column;width:min(100%,660px);margin:0 auto}
+header{display:flex;align-items:center;gap:10px;margin:calc(env(safe-area-inset-top,0px) + 10px) 12px 0;padding:10px 16px}
+header b{font:800 17px/1.2 var(--display);text-transform:uppercase;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lore{font-size:13px;color:var(--oro);white-space:nowrap}
+header button{font-size:13px;color:var(--ink-3);padding:4px 8px}
+#feed{flex:1;overflow-y:auto;padding:16px 14px 24px;cursor:pointer;display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#feed>:first-child{margin-top:auto}
+.m{animation:in .3s ease-out both;margin:6px 0}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+.msg{display:flex;gap:9px;align-items:flex-end}
+.msg+.msg.same .ava{visibility:hidden}
+.ava{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:17px;background:linear-gradient(145deg,hsl(var(--h1) 75% 52%),hsl(var(--h2) 70% 34%))}
+.bub{max-width:82%;padding:7px 13px 9px;border-radius:18px 18px 18px 6px;overflow-wrap:anywhere;white-space:pre-line}
+.who{display:block;font:700 13px/1.4 var(--display);text-transform:uppercase;letter-spacing:.03em;color:hsl(var(--h1) 90% 72%)}
+.same .who{display:none}
+.me{justify-content:flex-end}
+.me .bub{border-radius:18px 18px 6px 18px;background:linear-gradient(135deg,rgba(227,18,44,.82),rgba(160,10,60,.68))}
+.star{color:var(--oro);font-size:12px;margin-left:5px}
+.fwd .bub{background:rgba(255,194,26,.07);border-left:3px solid var(--oro);border-radius:6px 16px 16px 6px}
+.fwd .who{color:var(--oro)}
+.fwd small{display:block;color:var(--ink-4);font-size:12px;margin-bottom:2px}
+.nar{color:var(--ink-2);padding:4px 6px;margin:12px 0}
+.act{color:var(--ink-3);font-style:italic;text-align:right;padding:0 6px}
+.thought{color:var(--ink-3);font-style:italic;text-align:right;padding:0 6px 0 40px;margin:10px 0}
+.chip{display:table;margin:14px auto;padding:4px 14px;border-radius:99px;background:rgba(0,0,0,.45);border:1px solid var(--line);color:var(--ink-3);font-size:13px;text-align:center;max-width:90%}
+.time{display:table;margin:18px auto 8px;color:var(--ink-4);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.head{text-align:center;font:800 27px/1.1 var(--display);text-transform:uppercase;margin:34px 0 6px}
+.plaque{padding:16px 18px;text-align:center;font:800 18px/1.3 var(--display);text-transform:uppercase;margin:18px 0}
+.dots i{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:var(--ink-3);animation:dot 1s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{30%{transform:translateY(-4px)}}
+.shake{animation:shake .5s}
+@keyframes shake{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
+.confetti{position:fixed;top:-12px;width:8px;height:14px;pointer-events:none;animation:fall 2.4s linear forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+
+footer{padding:8px 14px calc(env(safe-area-inset-bottom,0px) + 14px);max-height:58%;overflow-y:auto}
+#next{display:block;width:100%;padding:14px;font:800 17px/1 var(--display);text-transform:uppercase;color:var(--ink-2)}
+.ask{margin:2px 4px 6px;color:var(--ink-3);font-size:14px}
+.opt{display:block;width:100%;margin:8px 0 0;padding:12px 16px;text-align:left;border-radius:18px}
+.opt i{font-style:normal;color:var(--ink-4)}
+.opt:hover{background:rgba(255,255,255,.16)}
+.name{display:flex;gap:8px}
+.name input{flex:1;min-width:0;padding:12px 16px;border-radius:16px;border:1px solid var(--line);background:rgba(0,0,0,.5);font-size:16px}
+.name button{padding:0 20px}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);z-index:20;width:min(92vw,420px);padding:12px 16px;
+  display:flex;gap:12px;align-items:center;background:linear-gradient(175deg,rgba(58,42,44,.92),rgba(20,15,17,.95));animation:toast 4.2s ease both;pointer-events:none}
+.toast b{display:block;font:800 15px/1.2 var(--display);text-transform:uppercase;color:var(--oro)}
+.toast small{color:var(--ink-3);font-size:13px}
+.toast span{font-size:26px}
+@keyframes toast{0%{opacity:0;transform:translate(-50%,-14px)}8%,85%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-14px)}}
+#achs{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.82);overflow:auto;padding:24px 16px}
+#achs>div{width:min(100%,520px);margin:0 auto}
+#achs h2{font:800 24px/1.1 var(--display);text-transform:uppercase;margin:8px 0 4px}
+#achs p{color:var(--ink-3);margin:0 0 14px;font-size:14px}
+.ach{display:flex;gap:12px;align-items:center;padding:10px 14px;margin:6px 0;border-radius:16px;border:1px solid var(--line);color:var(--ink-4)}
+.ach b{display:block;font-weight:600}
+.ach small{font-size:13px}
+.ach.got{color:var(--ink);background:rgba(255,194,26,.08);border-color:rgba(255,194,26,.35)}
+.ach.got b{color:var(--oro)}
+@media (pointer:coarse){.sky i{animation:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<main id="home"><div>
+  <div class="logo" aria-hidden="true"><b>НДН</b><span></span><span></span></div>
+  <h1>Только по приглашению</h1>
+  <p class="sub">Новелла-переписка по лору чата «Не для нью». Тебя добавили в чат за три дня до его двухлетия. Здесь матерятся.</p>
+  <button class="btn btn--main glass" id="start">Войти в чат</button>
+  <button class="btn glass" id="resume" hidden>Продолжить</button>
+  <ul class="ends" id="ends"></ul>
+  <button class="btn glass" id="achBtn">Достижения</button>
+  <p class="legend">★ — фраза есть в чате дословно. Жёлтые пересланные сообщения тоже настоящие.<br>Листать: нажатие по ленте, пробел или Enter.</p>
+</div></main>
+
+<section id="achs" hidden><div><h2>Достижения</h2><p>За каждое — 10 НДН коинов в казино. Открой казино в этом же браузере, войдя в аккаунт, и монеты придут сами.</p><div id="achList"></div><button class="btn glass" id="achClose">Закрыть</button></div></section>
+
+<section id="game" hidden>
+  <header class="glass"><b id="where">НДН</b><span id="lore"></span><button id="menu">В меню</button></header>
+  <div id="feed" aria-live="polite"></div>
+  <footer id="foot"></footer>
+</section>
+
+<script type="text/plain" id="story">__STORY__</script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const local = !/netlify\.app$/.test(location.hostname);   // вне сайта берём шрифт и логотип из репозитория
+const base = local ? 'https://raw.githubusercontent.com/riverskyq-lang/NDN/main/public' : '';
+// логотип появляется, только если картинка загрузилась, иначе остаётся надпись «НДН»
+const logoUrl = base + '/assets/img/lore-logo.webp', probe = new Image();
+probe.crossOrigin = 'anonymous';
+probe.onload = () => { document.documentElement.style.setProperty('--logo', `url("${logoUrl}")`); document.querySelector('.logo').classList.add('ready'); };
+probe.src = logoUrl;
+
+// имя в истории → [подпись, эмодзи, оттенок 1, оттенок 2]
+const CAST = {
+  'ВИТАЛИЯ':['Виталия','🕊️',350,28], 'ДАША':['Dasha','📜',38,210], 'КАПЧУК':['Капчук','🦀',5,190], 'ВЛАД':['Влад','🎲',10,300],
+  'НАЗАР':['Nazar','⛏️',200,150], 'ПОЛИНА':['Полина','🎟️',330,45], 'ГЕРДОЧКА':['Гердочка','📣',45,15], 'АРТУР':['артур семечки','🌻',48,120],
+  'КАЛЫВАН':['Калыван','🍌',55,270], 'АНЯ':['vinokurovax','🎙️',280,330], 'POLKILIS':['Polkilis','🐮',140,60], 'ПУПСИК':['Пупсик','🙅',300,340],
+  'FUJI':['Fuji','🧊',195,230], 'BAD IDEA':['| bad idea |','💗',320,20], 'SHIMMY':['shimmy','🤫',260,190], 'TRUE MAFIA':['True Mafia','🤵',0,0],
+  'D E N':['D E N','🎧',160,220], 'ALEX':['Alex','🤖',210,230], 'ЖАНЭЛКА':['Жанэлка','🤖',20,330]
+};
+const ENDS = [['knee','Колено'],['kick','Кик'],['vlad_ok','Мирный житель'],['vlad','Дон'],['vita_ok','Свой человек'],['vita','Модерка'],
+  ['polina_ok','Кружок для истории'],['polina','Вардан ответил'],['ds_ok','Холостяк'],['ds','Парень молодой'],['old','Олд']];
+
+// Достижения: id совпадают с казино (ach.js, раздел «Новелла»). За каждое сервер даёт 10 НДН коинов.
+const ACH = [
+  ['nv_knee', 'Так начинали многие', 'Получить концовку «Колено»'],
+  ['nv_kick', 'За дверью', 'Получить концовку «Кик»'],
+  ['nv_vlad_ok', 'Повесили, но позвали', 'Концовка «Мирный житель»'],
+  ['nv_vlad', 'Это не я', 'Концовка «Дон»'],
+  ['nv_vita_ok', 'Здороваются первыми', 'Концовка «Свой человек»'],
+  ['nv_vita', 'Модерка', 'Концовка «Модерка»'],
+  ['nv_polina_ok', 'Кружок для истории', 'Концовка «Кружок для истории»'],
+  ['nv_polina', 'Вардан ответил', 'Концовка «Вардан ответил»'],
+  ['nv_ds_ok', 'Холостяк', 'Концовка «Холостяк»'],
+  ['nv_ds', 'Парень молодой', 'Концовка «Парень молодой»'],
+  ['nv_old', 'Настоящий олд', 'Секретная концовка', 1],
+  ['nv_all_end', 'Все пути', 'Собрать все 11 концовок'],
+  ['nv_lore_found', 'Завет', 'Узнать, почему чат «не для нью»'],
+  ['nv_lore_ban', 'Разбаньте Виталию', 'Узнать, за что забанили Виталию'],
+  ['nv_lore_vardan', 'Кто такой Вардан', 'Спросить про Вардана'],
+  ['nv_lore_kap', 'Даниил, не Данила', 'Узнать имя Капчука'],
+  ['nv_lore_album', 'Муфыка кофки бильяфт', 'Узнать историю альбома'],
+  ['nv_lore_ds', 'Вторая жизнь', 'Узнать, почему все сидят в дс'],
+  ['nv_lore_all', 'Ходячий лор', 'Расспросить про все шесть тем'],
+  ['nv_ban_full', 'История с Пановым', 'Услышать от Виталии всю историю бана'],
+  ['nv_srach', 'Великий срач', 'Узнать, что было 22 октября'],
+  ['nv_fest', 'Реди фест', 'Услышать, как Полина передала плакат'],
+  ['nv_bojtes', 'Бойтесь', 'Представиться, как в первую ночь'],
+  ['nv_kotiki', 'Четыре кота', 'Зайти в чат со стикером'],
+  ['nv_gerda_don', 'Я тибя запомнила', 'Вычислить Дона в первой же партии'],
+  ['nv_hanged', 'Плагиат', 'Сказать «это не я» и быть повешенным'],
+  ['nv_uganda', 'Указ президента Уганды', 'Разбанить Виталию указом'],
+  ['nv_vardan_text', 'Без «заебал» в конце', 'Помочь Полине с новым текстом для Вардана'],
+  ['nv_ublyudok', 'Милый ублюдок', 'Предложить текст в стиле Влада'],
+  ['nv_sang', 'Голос НДН', 'Спеть в войсе'],
+  ['nv_house', 'Кривая крыша', 'Построить дом рядом с Артуром'],
+  ['nv_peace', 'Усмиритель конфликтов', 'Помирить Артура и Калывана'],
+  ['nv_silent', 'Тишина хуже срача', 'Промолчать, когда все ругаются'],
+  ['nv_eeee', 'Еееее', 'Вспомнить первые слова чата'],
+  ['nv_feb15', 'Ночь на 15 февраля', 'Ответить, когда забанили Виталию'],
+  ['nv_routes', 'Был везде', 'Пройти все четыре пути второго дня'],
+];
+// флаг сюжета → достижение
+const FLAG_ACH = { t_found: 'nv_lore_found', t_ban: 'nv_lore_ban', t_vardan: 'nv_lore_vardan', t_kap: 'nv_lore_kap', t_album: 'nv_lore_album',
+  t_dsorigin: 'nv_lore_ds', t_srach: 'nv_srach', t_fest: 'nv_fest', ban_full: 'nv_ban_full', sang: 'nv_sang', vardan_text: 'nv_vardan_text' };
+const TOPICS = ['t_found', 't_ban', 't_vardan', 't_kap', 't_album', 't_dsorigin'];
+const ROUTES = ['r_vlad', 'r_vita', 'r_polina', 'r_ds'];
+
+/* ——— разбор сценария: варианты выбора вкладываются отступом ——— */
+function parse(src) {
+  const rows = src.split('\n').filter(l => l.trim() && !l.trim().startsWith('//')).map(l => ({ ind: l.match(/^ */)[0].length, t: l.trim() }));
+  let i = 0;
+  const labels = {};
+  function block(ind, top) {
+    const out = [];
+    while (i < rows.length && rows[i].ind >= ind) {
+      const r = rows[i];
+      if (r.ind > ind) throw new Error('Лишний отступ: ' + r.t);
+      i++;
+      if (r.t.startsWith('# ')) { if (top) labels[r.t.slice(2)] = out.length; out.push({ label: r.t.slice(2) }); continue; }
+      if (r.t.startsWith('? ')) {
+        const ch = { ask: r.t.slice(2), opts: [] };
+        while (i < rows.length && rows[i].ind === ind && rows[i].t.startsWith('- ')) {
+          const m = rows[i].t.slice(2).match(/^(.*?)(?:\s*\{([^}]*)\})?$/);
+          const o = { text: m[1].trim() };
+          for (const f of (m[2] || '').split(' ').filter(Boolean)) {
+            const k = f.indexOf('=');
+            o[k < 0 ? f : f.slice(0, k)] = k < 0 ? true : f.slice(k + 1);
+          }
+          i++;
+          o.body = block(ind + 2, false);
+          ch.opts.push(o);
+        }
+        out.push(ch); continue;
+      }
+      out.push(r.t);
+    }
+    return out;
+  }
+  const main = block(0, true);
+  return { main, labels };
+}
+const { main, labels } = parse($('story').textContent);
+
+/* ——— состояние ——— */
+const KEY = 'ndn.novella.v2';
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {} };
+let data = load();
+let S, stack, waiting = false, lastClick = 0, lastWho = '';
+
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function txt(s) {
+  return s.replace(/\{имя\}/g, S.v.name || 'нью')
+    .replace(/\[([^\]\/]*)\/([^\]]*)\]/g, (_, m, f) => S.v.female ? f : m)
+    .replace(/ \/\/ /g, '\n');
+}
+const fmt = s => esc(txt(s)).replace(/\*\(([^)]*)\)\*/g, '<i>($1)</i>');
+
+function cond(c) {
+  return c.split('&').every(p => {
+    p = p.trim();
+    let m;
+    if ((m = p.match(/^(\w+)\s*(>=|<=|<|>|=)\s*(\d+)$/))) {
+      const v = +(S.v[m[1]] || 0), n = +m[3];
+      return { '>=': v >= n, '<=': v <= n, '<': v < n, '>': v > n, '=': v === n }[m[2]];
+    }
+    return p.startsWith('!') ? !S.v[p.slice(1)] : !!S.v[p];
+  });
+}
+function add(list) {
+  for (const part of list.split(',')) { const [k, n] = part.split(':'); S.v[k] = (+S.v[k] || 0) + (+n || 1); }
+  showLore();
+}
+function award(id) {
+  const a = ACH.find(x => x[0] === id);
+  if (!a) { console.warn('Нет достижения', id); return; }
+  data.ach = data.ach || {};
+  if (data.ach[id]) return;
+  data.ach[id] = Date.now();
+  store();
+  const d = document.createElement('div');
+  d.className = 'toast glass';
+  d.innerHTML = `<span>🏆</span><div><b>${esc(a[1])}</b><small>${esc(a[2])} · +10 НДН коинов</small></div>`;
+  document.body.append(d);
+  setTimeout(() => d.remove(), 4300);
+  if (id !== 'nv_all_end' && ACH.slice(0, 11).every(x => data.ach[x[0]])) award('nv_all_end');
+}
+function setFlag(k) {
+  S.v[k] = true;
+  if (FLAG_ACH[k]) award(FLAG_ACH[k]);
+  const kind = TOPICS.includes(k) ? 'topics' : ROUTES.includes(k) ? 'routes' : null;
+  if (kind) {
+    data[kind] = [...new Set([...(data[kind] || []), k])];
+    store();
+    if (kind === 'topics' && data.topics.length >= TOPICS.length) award('nv_lore_all');
+    if (kind === 'routes' && data.routes.length >= ROUTES.length) award('nv_routes');
+  }
+}
+const showLore = () => { $('lore').textContent = S.v.lore ? '★ лор ' + S.v.lore : ''; };
+
+function put(cls, html, who) {
+  const d = document.createElement('div');
+  d.className = 'm ' + cls + (who && who === lastWho ? ' same' : '');
+  d.innerHTML = html;
+  lastWho = who || '';
+  const f = $('feed');
+  f.append(d);
+  f.scrollTo({ top: f.scrollHeight, behavior: 'smooth' });
+}
+function say(who, text) {
+  const star = /★$/.test(text);
+  if (star) text = text.replace(/\s*★$/, '');
+  const tail = star ? '<span class="star" title="дословно из чата">★</span>' : '';
+  if (who === 'ТЫ') return put('msg me', `<div class="bub">${fmt(text)}</div>`, 'ТЫ');
+  const [name, emoji, h1, h2] = CAST[who] || [who, '💬', 220, 260];
+  put('msg', `<div class="ava" style="--h1:${h1};--h2:${h2}">${emoji}</div><div class="bub glass" style="--h1:${h1}"><span class="who">${esc(name)}</span>${fmt(text)}${tail}</div>`, who);
+}
+function forward(name, date, text) {
+  put('msg fwd', `<div class="ava" style="--h1:45;--h2:20">↪</div><div class="bub"><small>Переслано · ${esc(date)}</small><span class="who">${esc(name)}</span>${fmt(text)}</div>`, 'fwd:' + name);
+}
+
+const jump = label => {
+  if (!(label in labels)) throw new Error('Нет метки ' + label);
+  stack = [[main, labels[label]]];
+};
+function confetti() {
+  for (let i = 0; i < 60; i++) {
+    const c = document.createElement('i');
+    c.className = 'confetti';
+    c.style.cssText = `left:${Math.random() * 100}vw;background:hsl(${Math.random() * 360} 90% 60%);animation-delay:${Math.random()}s`;
+    document.body.append(c);
+    setTimeout(() => c.remove(), 3600);
+  }
+}
+
+/* выполняет одну строку; true — показано что-то новое, ждём нажатия */
+function exec(n) {
+  if (typeof n !== 'string') {
+    if (n.label) { S.label = n.label; data.save = JSON.parse(JSON.stringify(S)); store(); return false; }
+    return ask(n);
+  }
+  let m;
+  if (n[0] === '@') {
+    const sp = n.indexOf(' '), cmd = n.slice(1, sp < 0 ? n.length : sp), arg = sp < 0 ? '' : n.slice(sp + 1).trim();
+    switch (cmd) {
+      case 'go': jump(arg); return false;
+      case 'if': { const [c, l] = arg.split('->').map(s => s.trim()); if (cond(c)) jump(l); return false; }
+      case 'set': setFlag(arg); return false;
+      case 'ach': award(arg); return false;
+      case 'add': { const [k, v] = arg.split(' '); add(k + ':' + (v || 1)); return false; }
+      case 'mood': document.body.dataset.mood = arg; return false;
+      case 'shake': $('game').classList.remove('shake'); void $('game').offsetWidth; $('game').classList.add('shake'); return false;
+      case 'confetti': confetti(); return false;
+      case 'head': $('where').textContent = arg; lastWho = ''; put('head', fmt(arg)); return true;
+      case 'time': lastWho = ''; put('time', fmt(arg)); return false;
+      case 'typing': put('nar', fmt(arg) + ' печатают <span class="dots"><i></i><i></i><i></i></span>'); return true;
+      case 'name': return askName();
+      case 'ending':
+        data.ends = [...new Set([...(data.ends || []), arg])];
+        delete data.save; store(); award('nv_' + arg); return false;
+      case 'theend': delete data.save; store(); waiting = false; button('В меню', home); return true;
+    }
+    console.warn('Неизвестная команда', n);
+    return false;
+  }
+  if ((m = n.match(/^> (.+?) · ([\d.]+): (.*)$/))) { forward(m[1], m[2], m[3]); return true; }
+  if ((m = n.match(/^\^ (.*)/))) { lastWho = ''; put('plaque glass', fmt(m[1])); return true; }
+  if ((m = n.match(/^~ (.*)/))) { lastWho = ''; put('thought', fmt(m[1])); return true; }
+  if ((m = n.match(/^! (.*)/))) { lastWho = ''; put('chip', fmt(m[1])); return true; }
+  if ((m = n.match(/^([A-ZА-ЯЁ][A-ZА-ЯЁ .]*): (.*)/))) { say(m[1], m[2]); return true; }
+  lastWho = '';
+  put('nar', fmt(n));
+  return true;
+}
+
+function step() {
+  while (stack.length) {
+    const frame = stack[stack.length - 1];
+    if (frame[1] >= frame[0].length) { stack.pop(); continue; }
+    if (exec(frame[0][frame[1]++])) return;
+  }
+}
+
+function button(text, fn) {
+  $('foot').innerHTML = '';
+  const b = document.createElement('button');
+  b.id = 'next'; b.className = 'glass'; b.textContent = text; b.onclick = fn;
+  $('foot').append(b);
+}
+const nextButton = () => { waiting = true; button('Дальше ▸', advance); };
+function advance() {
+  if (!waiting || Date.now() - lastClick < 150) return;
+  lastClick = Date.now();
+  step();
+}
+
+function ask(n) {
+  const opts = n.opts.filter(o => !o.if || cond(o.if));
+  if (!opts.length) return false;
+  waiting = false;
+  const foot = $('foot');
+  foot.innerHTML = `<p class="ask">${fmt(n.ask)}</p>`;
+  for (const o of opts) {
+    const action = o.text.startsWith('*');
+    const [label, said] = o.text.replace(/^\*/, '').split(' | ');
+    const b = document.createElement('button');
+    b.className = 'opt glass';
+    b.innerHTML = esc(txt(label)) + (said ? ` <i>— «${esc(txt(said))}»</i>` : '');
+    b.onclick = () => {
+      lastClick = Date.now();
+      foot.innerHTML = '';
+      if (action) { lastWho = ''; put('act', '— ' + fmt(label)); }
+      else say('ТЫ', said || label);
+      if (o.set) o.set.split(',').forEach(setFlag);
+      if (o.ach) award(o.ach);
+      if (o.add) add(o.add);
+      if (o.wrong) stack[stack.length - 1][1]--;      // вернёмся к этому же выбору
+      if (o.go) jump(o.go); else stack.push([o.body, 0]);
+      nextButton();
+      setTimeout(step, 250);
+    };
+    foot.append(b);
+  }
+  requestAnimationFrame(() => { $('feed').scrollTop = $('feed').scrollHeight; });
+  return true;
+}
+
+function askName() {
+  waiting = false;
+  $('foot').innerHTML = '<p class="ask">Как ты подписан(а) в телеге?</p><form class="name"><input maxlength="24" placeholder="имя" aria-label="Имя" autocomplete="off"><button class="glass">Ок</button></form>';
+  const form = $('foot').querySelector('form');
+  form.querySelector('input').focus();
+  form.onsubmit = e => {
+    e.preventDefault();
+    S.v.name = form.firstElementChild.value.trim() || 'нью';
+    lastClick = Date.now();
+    nextButton();
+    step();
+  };
+  return true;
+}
+
+function home() {
+  $('game').hidden = true; $('home').hidden = false;
+  document.body.dataset.mood = '';
+  $('resume').hidden = !data.save;
+  const got = data.ends || [];
+  $('achBtn').textContent = `Достижения · ${Object.keys(data.ach || {}).length} из ${ACH.length}`;
+  $('ends').innerHTML = ENDS.map(([k, t]) => `<li class="${got.includes(k) ? 'got' : ''}">${got.includes(k) ? t : '???'}</li>`).join('')
+    + `<li>${got.length} из ${ENDS.length}</li>`;
+}
+
+function showAchs() {
+  const got = data.ach || {};
+  $('achList').innerHTML = ACH.map(([id, n, d, secret]) => {
+    const has = !!got[id], hide = secret && !has;
+    return `<div class="ach ${has ? 'got' : ''}"><span>${has ? '🏆' : '🔒'}</span><div><b>${hide ? '???' : esc(n)}</b><small>${hide ? 'Секретное достижение' : esc(d)}</small></div></div>`;
+  }).join('');
+  $('achs').hidden = false;
+}
+
+function play(state) {
+  S = JSON.parse(JSON.stringify(state));
+  $('home').hidden = true; $('game').hidden = false;
+  $('feed').innerHTML = ''; $('where').textContent = 'НДН'; lastWho = '';
+  document.body.dataset.mood = '';
+  showLore();
+  jump(S.label);
+  nextButton();
+  step();
+}
+
+$('start').onclick = () => play({ label: 'prolog', v: {} });
+$('resume').onclick = () => play(data.save);
+$('menu').onclick = home;
+$('achBtn').onclick = showAchs;
+$('achClose').onclick = () => { $('achs').hidden = true; };
+$('feed').onclick = () => advance();
+addEventListener('keydown', e => {
+  if ($('game').hidden || (e.key !== ' ' && e.key !== 'Enter') || e.target.matches('input,button')) return;
+  e.preventDefault();
+  advance();
+});
+home();
+})();
+</script>
+</body>
+</html>
