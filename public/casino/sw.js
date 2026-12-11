@@ -29,6 +29,7 @@ const CORE = [
   'assets/js/modmenu.js',
   'assets/js/ach.js',
   'assets/js/app.js',
+  '/assets/anniv.js',
   'assets/img/logo.webp',
   'assets/img/tap.webp',
   'assets/img/avatar.jpg',

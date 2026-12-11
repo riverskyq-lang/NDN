@@ -36,7 +36,7 @@
       const wheelReady = Date.now() >= S.bonus.wheelReady;
       el.innerHTML = `
         <section class="hero glass">
-          <button class="hero-logo-btn" id="lLogo" type="button" aria-label="Не для нью"><img class="hero-logo" src="assets/img/logo.webp" alt="" width="900" height="399" draggable="false"></button>
+          <button class="hero-logo-btn" id="lLogo" type="button" aria-label="Не для нью"><img class="hero-logo" src="${N.LOGO}" alt="" width="900" height="399" draggable="false"></button>
         </section>
         <div id="lBp">${N.bp ? N.bp.ctaHtml() : ''}</div>
         <a class="promo glass" href="#/tap">
@@ -224,6 +224,7 @@
           <div class="t">
             <input class="name-input" id="pName" value="${esc(N.account.user || S.name)}" maxlength="24" aria-label="Имя" autocomplete="off" spellcheck="false" enterkeyhint="done" ${N.account.user ? 'readonly' : ''}>
             <span>ур. ${N.tapper.levelIndex() + 1} · ${lvl} · с ${since}</span>
+            <span class="prof-badges" id="pBadges">${N.account.badgeChips(N.account.badges)}</span>
           </div>
         </div>
         <div id="pAcc" class="acc-wrap"></div>
@@ -249,7 +250,10 @@
       N.account.card($('#pAcc', el));
       if (N.promo) N.promo.bind(el);
       $('#pAva', el).addEventListener('click', () => { N.haptic('light'); N.account.avatarMenu(); });
-      offAva = N.account.onChange(() => { const b = $('#pAva', el); if (b) b.innerHTML = profAva(); });
+      offAva = N.account.onChange(() => {
+        const b = $('#pAva', el); if (b) b.innerHTML = profAva();
+        const g = $('#pBadges', el); if (g) g.innerHTML = N.account.badgeChips(N.account.badges);
+      });
 
       const name = $('#pName', el);
       if (N.account.user) name.addEventListener('click', () => N.toast('Ник аккаунта поменять нельзя'));
@@ -357,7 +361,7 @@
 
   function welcome() {
     N.sheet({
-      html: `<img src="assets/img/logo.webp" alt="Не для нью" style="width:70%;margin:10px auto 18px">
+      html: `<img class="welcome-logo" src="${N.LOGO}" alt="Не для нью" style="width:70%;margin:10px auto 18px">
         <h2 class="center">Добро пожаловать</h2>
         <p class="center">Тебе выдали <b style="color:var(--text)">1 000 монет</b>. Они ненастоящие: ничего нельзя купить или вывести.</p>
         <p class="center">Кончатся, иди в тапалку. Там фото, по которому надо тапать. Да, это и есть экономика.</p>`,

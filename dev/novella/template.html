@@ -7,6 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="robots" content="noindex">
 <title>НДН: только по приглашению</title>
+<script src="/assets/anniv.js"></script>
 <style>
 /* Стиль хаба и лора: тёмное «жидкое стекло». Шрифт и логотип — с сайта, а вне сайта из репозитория. */
 @font-face{font-family:"NDN Display";font-weight:700;font-display:swap;src:url(/assets/fonts/ndn-display-700.woff) format("woff"),url(https://raw.githubusercontent.com/riverskyq-lang/NDN/main/public/assets/fonts/ndn-display-700.woff) format("woff")}
@@ -39,8 +40,13 @@ body[data-mood=dark] .sky{filter:brightness(.3) saturate(.4)}
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 
 /* ——— заставка ——— */
-#home{position:relative;height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:32px 16px;text-align:center}
-#home>div{margin:auto 0;width:min(100%,480px)}
+#home{position:relative;height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top,0px) + 64px) 16px calc(env(safe-area-inset-bottom,0px) + 28px);text-align:center}
+#home>div{margin:auto 0;width:min(100%,440px)}
+.back{position:fixed;z-index:5;left:max(12px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;align-items:center;gap:4px;
+  padding:9px 16px 9px 11px;border-radius:99px;font:800 15px/1 var(--display);text-transform:uppercase;letter-spacing:.03em;color:var(--ink);text-decoration:none;transition:transform .25s var(--spring)}
+.back svg{width:18px;height:18px}
+.back:active{transform:scale(.95)}
+html.anniv .logo{aspect-ratio:1;width:min(72%,280px);margin:0 auto}
 .logo{position:relative;width:100%;aspect-ratio:900/429;filter:drop-shadow(0 16px 28px rgba(0,0,0,.65)) drop-shadow(0 0 34px rgba(227,18,44,.22))}
 .logo b{position:absolute;inset:0;display:grid;place-items:center;font:800 clamp(80px,26vw,130px)/1 var(--display)}
 .logo.ready b,.logo:not(.ready) span{display:none}
@@ -53,10 +59,13 @@ h1{font:800 clamp(28px,8vw,42px)/1.05 var(--display);text-transform:uppercase;ma
 .btn{display:block;width:100%;margin:10px 0;padding:15px 18px;font:800 19px/1.2 var(--display);text-transform:uppercase;letter-spacing:.02em;transition:transform .25s var(--spring)}
 .btn:active{transform:scale(.97)}
 .btn--main{background:linear-gradient(135deg,rgba(227,18,44,.9),rgba(227,18,44,.55))}
-.ends{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:20px 0 0;padding:0;list-style:none}
+.link{display:inline-block;margin:14px 0 0;padding:8px 12px;color:var(--ink-3);font-size:14px;text-decoration:underline;text-decoration-color:var(--ink-4);text-underline-offset:4px}
+#achs h3{font:800 17px/1.1 var(--display);text-transform:uppercase;margin:22px 0 8px;color:var(--ink-2)}
+.ends{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
 .ends li{padding:5px 11px;border:1px solid var(--line);border-radius:99px;font-size:13px;color:var(--ink-4)}
 .ends li.got{color:#000;background:var(--oro);border-color:var(--oro)}
 .legend{font-size:13px;color:var(--ink-4);margin-top:18px}
+#achs .legend{font-size:13px;color:var(--ink-4);margin:22px 0 4px}
 
 /* ——— игра ——— */
 #game{position:relative;height:100%;display:flex;flex-direction:column;width:min(100%,660px);margin:0 auto}
@@ -126,18 +135,22 @@ footer{padding:8px 14px calc(env(safe-area-inset-bottom,0px) + 14px);max-height:
 <body>
 <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
 
-<main id="home"><div>
+<main id="home">
+<a class="back glass" id="back" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>Хаб</a>
+<div>
   <div class="logo" aria-hidden="true"><b>НДН</b><span></span><span></span></div>
   <h1>Только по приглашению</h1>
   <p class="sub">Новелла-переписка по лору чата «Не для нью». Тебя добавили в чат за три дня до его двухлетия. Здесь матерятся.</p>
+  <button class="btn btn--main glass" id="resume" hidden>Продолжить</button>
   <button class="btn btn--main glass" id="start">Войти в чат</button>
-  <button class="btn glass" id="resume" hidden>Продолжить</button>
-  <ul class="ends" id="ends"></ul>
-  <button class="btn glass" id="achBtn">Достижения</button>
-  <p class="legend">★ — фраза есть в чате дословно. Жёлтые пересланные сообщения тоже настоящие.<br>Листать: нажатие по ленте, пробел или Enter.</p>
+  <button class="link" id="achBtn">Достижения и концовки</button>
 </div></main>
 
-<section id="achs" hidden><div><h2>Достижения</h2><p>За каждое — 10 НДН коинов в казино. Открой казино в этом же браузере, войдя в аккаунт, и монеты придут сами.</p><div id="achList"></div><button class="btn glass" id="achClose">Закрыть</button></div></section>
+<section id="achs" hidden><div><h2>Достижения</h2><p>За каждое — 10 НДН коинов в казино. Открой казино в этом же браузере, войдя в аккаунт, и монеты придут сами.</p>
+  <h3 id="endsTitle">Концовки</h3><ul class="ends" id="ends"></ul>
+  <h3 id="achTitle">Достижения</h3><div id="achList"></div>
+  <p class="legend">★ — фраза есть в чате дословно. Жёлтые пересланные сообщения тоже настоящие. Листать: нажатие по ленте, пробел или Enter.</p>
+  <button class="btn glass" id="achClose">Закрыть</button></div></section>
 
 <section id="game" hidden>
   <header class="glass"><b id="where">НДН</b><span id="lore"></span><button id="menu">В меню</button></header>
@@ -153,7 +166,8 @@ const $ = id => document.getElementById(id);
 const local = !/netlify\.app$/.test(location.hostname);   // вне сайта берём шрифт и логотип из репозитория
 const base = local ? 'https://raw.githubusercontent.com/riverskyq-lang/NDN/main/public' : '';
 // логотип появляется, только если картинка загрузилась, иначе остаётся надпись «НДН»
-const logoUrl = base + '/assets/img/lore-logo.webp', probe = new Image();
+// 13 декабря 2026 вместо логотипа торт «Сегодня мне 2» (/assets/anniv.js)
+const logoUrl = base + (window.NDNAnniv && window.NDNAnniv.on ? '/assets/img/cake2.webp' : '/assets/img/lore-logo.webp'), probe = new Image();
 probe.crossOrigin = 'anonymous';
 probe.onload = () => { document.documentElement.style.setProperty('--logo', `url("${logoUrl}")`); document.querySelector('.logo').classList.add('ready'); };
 probe.src = logoUrl;
@@ -337,7 +351,7 @@ function confetti() {
   for (let i = 0; i < 60; i++) {
     const c = document.createElement('i');
     c.className = 'confetti';
-    c.style.cssText = `left:${Math.random() * 100}vw;background:hsl(${Math.random() * 360} 90% 60%);animation-delay:${Math.random()}s`;
+    c.style.cssText = `left:${Math.random() * 96}%;background:hsl(${Math.random() * 360} 90% 60%);animation-delay:${Math.random()}s`;
     document.body.append(c);
     setTimeout(() => c.remove(), 3600);
   }
@@ -453,15 +467,19 @@ function askName() {
 function home() {
   $('game').hidden = true; $('home').hidden = false;
   document.body.dataset.mood = '';
+  // есть сохранение — главная кнопка «Продолжить», а новая игра скромнее
   $('resume').hidden = !data.save;
-  const got = data.ends || [];
-  $('achBtn').textContent = `Достижения · ${Object.keys(data.ach || {}).length} из ${ACH.length}`;
-  $('ends').innerHTML = ENDS.map(([k, t]) => `<li class="${got.includes(k) ? 'got' : ''}">${got.includes(k) ? t : '???'}</li>`).join('')
-    + `<li>${got.length} из ${ENDS.length}</li>`;
+  $('start').textContent = data.save ? 'Начать заново' : 'Войти в чат';
+  $('start').classList.toggle('btn--main', !data.save);
+  const ends = (data.ends || []).filter(k => ENDS.some(e => e[0] === k)).length;
+  $('achBtn').textContent = `Достижения ${Object.keys(data.ach || {}).length}/${ACH.length} · концовки ${ends}/${ENDS.length}`;
 }
 
 function showAchs() {
-  const got = data.ach || {};
+  const got = data.ach || {}, ends = data.ends || [];
+  $('ends').innerHTML = ENDS.map(([k, t]) => `<li class="${ends.includes(k) ? 'got' : ''}">${ends.includes(k) ? t : '???'}</li>`).join('');
+  $('endsTitle').textContent = `Концовки · ${ENDS.filter(e => ends.includes(e[0])).length} из ${ENDS.length}`;
+  $('achTitle').textContent = `Достижения · ${ACH.filter(a => got[a[0]]).length} из ${ACH.length}`;
   $('achList').innerHTML = ACH.map(([id, n, d, secret]) => {
     const has = !!got[id], hide = secret && !has;
     return `<div class="ach ${has ? 'got' : ''}"><span>${has ? '🏆' : '🔒'}</span><div><b>${hide ? '???' : esc(n)}</b><small>${hide ? 'Секретное достижение' : esc(d)}</small></div></div>`;
@@ -483,6 +501,8 @@ function play(state) {
 $('start').onclick = () => play({ label: 'prolog', v: {} });
 $('resume').onclick = () => play(data.save);
 $('menu').onclick = home;
+// «Хаб»: на сайте и стенде — главная, а если файл открыт с диска — сайт
+if (!/^https?:$/.test(location.protocol)) $('back').href = 'https://ndn-hub.netlify.app/';
 $('achBtn').onclick = showAchs;
 $('achClose').onclick = () => { $('achs').hidden = true; };
 $('feed').onclick = () => advance();

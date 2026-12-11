@@ -11,7 +11,8 @@
  *   PUT  /api/save         (auth) { save, rev, device }       → { rev } | 409 { rev, save, device }
  *   POST /api/save/export  (auth)                             → { code }       — зашифрованный сервером код сохранения из облака
  *   POST /api/save/import  (auth) { code }                    → { save, rev }  — расшифровать свой код и положить в облако
- *   GET  /api/leaderboard  (auth — необязательно)             → { at, byBalance, byLevel, me }
+ *   GET  /api/leaderboard  (auth — необязательно)             → { at, byBalance, byLevel, me } (у игроков — badges)
+ *   POST /api/badge        (auth) { id, day }                 → { badges, fresh } — значок за особый день (BADGES в lib.mjs)
  *   /api/rooms…            — см. rooms.mjs
  *   /api/inv…              — инвентарь Хинаты, кейсы, НДН коины — см. inv.mjs
  *   /api/comments…, /api/avatar…, /api/player, /api/admin/…, /api/suggestions — см. social.mjs
@@ -21,6 +22,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import {
   store, users, sessions, json, fail, ApiError, body, auth, sha, num, userKey, levelOf,
   putBoard, loadBoard, avatarUrl, byBalanceSort, byLevelSort, mutateJSON, killSessions, isModKey, newSession, dropBoardCache,
+  BADGES, badgesOf, dayOnEarth,
 } from './lib.mjs';
 import { roomsHandler } from './rooms.mjs';
 import { socialHandler, nameLock, clearNameLock, socialStats } from './social.mjs';
@@ -161,7 +163,7 @@ async function getSave(req) {
   const [social, mod, shop] = await Promise.all([
     socialStats(a.key).catch(() => null), isModKey(a.key).catch(() => false), shopState(a.key, u).catch(() => null),
   ]);
-  return json({ name: u.name, rev: u.rev, save: u.save, device: u.device || '', savedAt: u.savedAt, ava: avatarUrl(a.key, u.ava), social, mod, shop });
+  return json({ name: u.name, rev: u.rev, save: u.save, device: u.device || '', savedAt: u.savedAt, ava: avatarUrl(a.key, u.ava), social, mod, shop, badges: badgesOf(u) });
 }
 
 async function putSave(req) {
@@ -204,10 +206,10 @@ async function leaderboard(req) {
   if (a) {
     const save = a.user.save || {};
     const earned = num(save.tapper && save.tapper.earned);
-    const mine = { name: a.user.name, balance: num(save.balance), earned, ...levelOf(earned), ava: a.user.ava || 0, key: a.key };
+    const mine = { name: a.user.name, balance: num(save.balance), earned, ...levelOf(earned), ava: a.user.ava || 0, badges: badgesOf(a.user), key: a.key };
     list = list.filter((x) => x.key !== a.key).concat(mine);
   }
-  const strip = (x) => ({ name: x.name, balance: x.balance, level: x.level, levelName: x.levelName, ava: avatarUrl(x.key, x.ava), me: !!(a && x.key === a.key) });
+  const strip = (x) => ({ name: x.name, balance: x.balance, level: x.level, levelName: x.levelName, ava: avatarUrl(x.key, x.ava), badges: x.badges || [], me: !!(a && x.key === a.key) });
   const byBalance = [...list].sort(byBalanceSort);
   const byLevel = [...list].sort(byLevelSort);
   let me = null;
@@ -217,6 +219,23 @@ async function leaderboard(req) {
     me = { ...strip(byBalance[rb]), rankBalance: rb + 1, rankLevel: rl + 1 };
   }
   return json({ at: data.at, total: list.length, byBalance: byBalance.slice(0, 100).map(strip), byLevel: byLevel.slice(0, 100).map(strip), me });
+}
+
+/* ---------- значки за особые дни ----------
+   Клиент сообщает свою дату (по часам устройства), сервер проверяет, что этот день где-то на Земле правда идёт.
+   Значок даётся один раз и остаётся навсегда. */
+async function badge(req) {
+  const a = await auth(req);
+  if (!a) return fail('unauthorized', 401);
+  const b = await body(req);
+  const id = String(b.id || ''), def = Object.hasOwn(BADGES, id) ? BADGES[id] : null;
+  if (!def) return fail('bad_badge', 400);
+  if (String(b.day || '') !== def.day || !dayOnEarth(def.day)) return fail('not_today', 400);
+  if (a.user.badges && a.user.badges[id]) return json({ badges: badgesOf(a.user), fresh: false });
+  const t = Date.now();
+  const next = await mutateJSON(users(), a.key, (u) => ({ ...u, badges: { ...(u.badges || {}), [id]: (u.badges && u.badges[id]) || t } }));
+  await Promise.all([putBoard(a.key, next), dropBoardCache().catch(() => {})]);
+  return json({ badges: badgesOf(next), fresh: true });
 }
 
 /* ---------- код сохранения (экспорт / импорт) ----------
@@ -296,6 +315,7 @@ export default async (req, context) => {
     if (route === 'save/export' && m === 'POST') return await exportCode(req);
     if (route === 'save/import' && m === 'POST') return await importCode(req);
     if (route === 'leaderboard' && m === 'GET') return await leaderboard(req);
+    if (route === 'badge' && m === 'POST') return await badge(req);
     if (route === 'health') return json({ ok: true });
     if (route === 'shop' || route.startsWith('shop/') || route.startsWith('tg/')) return await tgHandler(req, route);
     if (route === 'inv' || route.startsWith('inv/')) return await invHandler(req, route);

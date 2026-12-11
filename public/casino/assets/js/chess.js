@@ -9,6 +9,20 @@
   const C = window.NDNChess;
   if (!C) return;
 
+  // звук хода — запись «фигуру поставили на доску». Один элемент на все ходы: каждый раз звук начинается заново
+  let moveAudio = null;
+  function primeMove() {
+    if (!moveAudio) { moveAudio = new Audio('assets/sound/chess-move.mp3'); moveAudio.preload = 'auto'; }
+    return moveAudio;
+  }
+  function moveSound() {
+    if (!S.settings.sound) return;
+    const a = primeMove();
+    try { a.pause(); a.currentTime = 0; } catch (e) {}
+    const p = a.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+
   // фигуры — свои SVG: символы ♚♛♟ из шрифтов на разных телефонах выглядят по-разному (♟ вообще эмодзи).
   // Цвет задают переменные --pf (заливка), --ps (контур), --pd (детали) у .pz.w / .pz.b в style.css
   const BASE = '<rect x="21" y="80" width="58" height="10" rx="3"/>';
@@ -357,7 +371,7 @@
     if (!m) { botRender(); return; }
     g.moves.push(u);
     N.save();
-    N.audio.click();
+    moveSound();
     const r2 = botReplay();
     botFinish(r2.st, r2.keys);
     botRender();
@@ -367,6 +381,7 @@
     botRoot = el;
     botMount++;
     if (!botGame()) { location.replace('#/chess'); return; }
+    primeMove();
     el.innerHTML = `
       <div class="ghead">
         <a class="icon-btn glass" href="#/chess" aria-label="Назад">${ic('back')}</a>
@@ -380,7 +395,7 @@
       const g = botGame();
       g.moves.push(u);
       N.save();
-      N.audio.click(); N.haptic('light');
+      moveSound(); N.haptic('light');
       const r = botReplay();
       if (!botFinish(r.st, r.keys)) setTimeout(botTurn, 60);
       botRender();
@@ -446,11 +461,12 @@
     if (v.game !== 'chess') { location.replace('#/room/' + v.code); return; }
     const first = !room;
     const prevMoves = room && room.chess ? room.chess.moves.length : 0;
+    const mine = optimistic ? optimistic.length : -1;   // свой ход уже прозвучал, когда его сделали
     room = v;
     if (optimistic && v.chess && v.chess.moves.length >= optimistic.length) optimistic = null;
     reconcile(v);
     if (!v.seated) { gone('Тебя нет за этим столом', 'Похоже, ты слишком долго отсутствовал(а). Зайди заново.'); return; }
-    if (v.chess && v.chess.moves.length > prevMoves && prevMoves) N.audio.click();
+    if (!first && v.chess && v.chess.moves.length > prevMoves && v.chess.moves.length !== mine) moveSound();
     const res = v.chess && v.chess.result;
     const resKey = res ? v.round + ':' + res.why : '';
     if (first) seenResult = resKey; // итог прошлой партии при входе за стол не празднуем
@@ -572,11 +588,12 @@
       <div class="room-meta" id="crMeta"><span class="code-chip">${esc(code)}</span></div>
       <div id="crBody"><div class="empty">Садимся за стол…</div></div>
       <div id="crCtrl" class="room-ctrl"></div>`;
+    primeMove();
     $('#crBack', el).addEventListener('click', leave);
     $('#crShare', el).addEventListener('click', share);
     input = makeInput(() => moves().st, () => room && room.phase === 'playing' && myColor() === moves().st.t && !optimistic && !sending, (u) => {
       optimistic = (room.chess.moves || []).concat(u);
-      N.audio.click(); N.haptic('light');
+      moveSound(); N.haptic('light');
       render();
       act({ type: 'move', m: u });
     }, render);

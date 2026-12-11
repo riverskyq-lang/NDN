@@ -175,6 +175,7 @@
   function setAuth(a) {
     auth = a;
     writeLS(AUTH_KEY, a);
+    if (a && window.NDNAnniv) window.NDNAnniv.claim();   // 13 декабря — значок-торт
   }
 
   async function login(name, password) {
@@ -678,6 +679,14 @@
     load(true);
   });
   addEventListener('pageshow', (e) => { if (e.persisted) { auth = readLS(AUTH_KEY); load(true); } });
+
+  // 13 декабря: значок-торт выдан (/assets/anniv.js) — скажем об этом; без аккаунта — подскажем, как его получить
+  addEventListener('ndn-badge', () => toast('Чату НДН сегодня 2 года! Значок-торт теперь навсегда в твоём профиле'));
+  if (window.NDNAnniv && window.NDNAnniv.on && !auth) {
+    let shown = '';
+    try { shown = sessionStorage.getItem('ndn.anniv.hint') || ''; sessionStorage.setItem('ndn.anniv.hint', '1'); } catch (e) {}
+    if (!shown) setTimeout(() => toast('Чату НДН сегодня 2 года! Войди в аккаунт сегодня — и в профиле навсегда останется значок-торт'), 1500);
+  }
 
   renderFeed();
   load(true);

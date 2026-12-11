@@ -975,4 +975,40 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   assert.equal(left.data.players.length, 1);
   log('chess: same rules on site and server, perft, mate/stalemate/material, moves checked, bets, rematch swaps colors, draw, resign, away, leave');
 }
+// значки за особые дни (BADGES в lib.mjs): только в свой день где-то на Земле, один раз, навсегда; видны в рейтинге, статистике и в save
+{
+  const reg = async (name) => (await call('POST', 'register', { username: name, password: 'secret1', save: { balance: 10 } })).data.token;
+  const [B1, B2, B3] = [await reg('cake_one'), await reg('cake_two'), await reg('cake_three')];
+  const claim = (token, day = '2026-12-13', id = 'cake2') => call('POST', 'badge', { id, day }, token);
+  const realNow = Date.now;
+  const at = (iso) => { Date.now = () => Date.parse(iso); };
+  try {
+    at('2026-12-11T12:00:00Z');
+    assert.equal((await claim(B1)).data.error, 'not_today');
+    at('2026-12-13T12:00:00Z');
+    assert.equal((await claim(B1, '2026-12-12')).data.error, 'not_today');
+    assert.equal((await claim(B1, '2026-12-13', 'nope')).data.error, 'bad_badge');
+    assert.equal((await claim(B1, '2026-12-13', 'constructor')).data.error, 'bad_badge');
+    assert.equal((await claim(null)).status, 401);
+    assert.deepEqual((await claim(B1)).data, { badges: ['cake2'], fresh: true });
+    assert.deepEqual((await claim(B1)).data, { badges: ['cake2'], fresh: false });
+    at('2026-12-12T10:00:00Z');                       // полночь 13-го по UTC+14
+    assert.equal((await claim(B2)).data.fresh, true);
+    at('2026-12-14T12:00:00Z');                       // полночь 14-го по UTC−12: всё, день кончился везде
+    assert.equal((await claim(B3)).data.error, 'not_today');
+  } finally { Date.now = realNow; }
+  // сохранение прогресса значок не стирает
+  const sv = await call('GET', 'save', null, B1);
+  assert.deepEqual(sv.data.badges, ['cake2']);
+  assert.equal((await call('PUT', 'save', { save: { balance: 20 }, rev: sv.data.rev, device: 'd' }, B1)).status, 200);
+  const lb = await call('GET', 'leaderboard', null, B1);
+  assert.deepEqual(lb.data.me.badges, ['cake2']);
+  const row = (n) => lb.data.byBalance.find((x) => x.name === n);
+  assert.deepEqual(row('cake_one').badges, ['cake2']);
+  assert.deepEqual(row('cake_two').badges, ['cake2']);
+  assert.deepEqual(row('cake_three').badges, []);
+  assert.deepEqual((await call('GET', 'player?name=cake_one')).data.badges, ['cake2']);
+  assert.deepEqual((await call('GET', 'player?name=cake_three')).data.badges, []);
+  log('badges: only on their day somewhere on Earth, once, kept after saves, shown in leaderboard, player and save');
+}
 log('ALL API TESTS PASSED');

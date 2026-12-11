@@ -11,7 +11,7 @@
     { id: 'banana', w: 5, pay: 5, html: '🍌' },
     { id: 'gem', w: 4, pay: 10, html: '💎' },
     { id: 'seven', w: 3, pay: 20, html: '<span class="s7">7</span>' },
-    { id: 'wild', w: 1.6, pay: 50, html: '<img class="sym-img sym-wild" src="assets/img/logo.webp" alt="WILD" draggable="false">' },
+    { id: 'wild', w: 1.6, pay: 50, html: `<img class="sym-img sym-wild" src="${N.LOGO}" alt="WILD" draggable="false">` },
     { id: 'photo', w: 1.4, pay: 250, html: '<img class="sym-img sym-photo" src="assets/img/avatar.jpg" alt="Джекпот" draggable="false">' },
   ];
   const WILD = 6, JACK = 7;

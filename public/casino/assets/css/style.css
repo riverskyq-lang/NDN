@@ -2644,3 +2644,27 @@ button.lb-row:active { background: var(--fill); }
 .chess-vs b { font-size: 15px; }
 .chess-vs .vs { color: var(--faint); font-size: 13px; font-weight: 700; margin: 0 4px; }
 @media (prefers-reduced-motion: reduce) { .thinking .status { animation: none; } }
+/* ---------- значки в профиле (account.js → badgeHtml): маска в стиле логотипа ---------- */
+.badge {
+  display: inline-block; flex: none; width: 1.3em; height: 1.3em; margin-left: .3em; vertical-align: -.3em;
+  background: linear-gradient(168deg, #fff 0%, rgba(255, 250, 246, .92) 38%, rgba(255, 255, 255, .76) 62%, rgba(255, 238, 214, .95) 100%);
+  -webkit-mask: var(--b) center / contain no-repeat; mask: var(--b) center / contain no-repeat;
+}
+.badge--cake2 { --b: url(/assets/img/cake2-s.png); }
+.badge--xl { width: 54px; height: 54px; margin: 0; }
+.pl-badge { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin: 0 0 14px; border-radius: 22px; }
+.pl-badge .t { flex: 1; min-width: 0; }
+.pl-badge .t b { display: block; font-weight: 750; }
+.pl-badge .t small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.prof-head .t .prof-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.prof-head .t .prof-badges:empty { display: none; }
+.prof-head .t .badge-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 6px; border-radius: 99px; font-size: 12.5px; font-weight: 650; color: var(--text);
+  background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+.badge-chip .badge { width: 22px; height: 22px; margin: 0; }
+.toast .badge { width: 1.5em; height: 1.5em; margin: 0 .2em 0 0; }
+
+/* ---------- 13 декабря 2026 (/assets/anniv.js): вместо логотипа торт «Сегодня мне 2» ---------- */
+html.anniv .brand img { height: 34px; }
+html.anniv .hero-logo { width: min(56%, 230px); }
+html.anniv .welcome-logo { width: 46% !important; }
+html.anniv .cell .sym-wild { width: 80%; }

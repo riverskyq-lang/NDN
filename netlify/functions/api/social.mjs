@@ -24,7 +24,7 @@ import { randomBytes } from 'node:crypto';
 import {
   store, users, board, meta, json, fail, body, auth, authLite, num, sha, userKey, levelOf,
   loadMods, modKeys, MOD_PROMOTE_EVERY, ROOT_MODS, avatarUrl, mutateJSON, putBoard, loadBoard, dropBoardCache,
-  byBalanceSort, byLevelSort, killSessions, logMod,
+  byBalanceSort, byLevelSort, killSessions, logMod, badgesOf,
 } from './lib.mjs';
 import { invStore, outfitOf, kotekName } from './inv.mjs';
 import { queueGift } from './tg.mjs';
@@ -297,6 +297,7 @@ async function player(req) {
     stats: { bets: num(st.bets), wagered: num(st.wagered), won: num(st.won), bestWin: num(st.bestWin), bestMult: finite(st.bestMult), byGame },
     tapper: { taps: num(T.taps), earned, cards },
     ach: achOf(save.ach),
+    badges: badgesOf(u),
     kotek: save.kotek && typeof save.kotek === 'object'
       ? { lvl: Math.max(1, Math.min(100, num(save.kotek.lvl, 100))), name: kotekName(save.kotek.name), ...outfitOf(invDoc) } : null,
     mod: mods.has(key),

@@ -609,8 +609,11 @@
   // iOS разрешает запуск WebAudio не на каждом событии — пробуем на всех жестах, пока не заведётся
   ['pointerdown', 'touchend', 'click'].forEach((ev) => document.addEventListener(ev, () => audio.unlock(), { capture: true, passive: true }));
 
+  // логотип для <img> и canvas; 13 декабря 2026 вместо него торт (/assets/anniv.js)
+  const LOGO = window.NDNAnniv ? window.NDNAnniv.logo('assets/img/logo.webp') : 'assets/img/logo.webp';
+
   Object.assign(NDN, {
-    S, KEY, MIN_BET, isNew,
+    S, KEY, MIN_BET, isNew, LOGO,
     $, $$, clamp, now, rnd, pick, fmt, short, fmtX, esc, ic, coin, ico, bigIco, sym, dur, clock,
     save, wipe, importRaw,
     onBalance, emitBalance, addCoins, placeBet, refund, charge, settle, broke, onSettle, luck, luckRtp,

@@ -17,7 +17,7 @@
   }
 
   const board = new Image();
-  board.src = 'assets/img/logo.webp';
+  board.src = N.LOGO;
 
   let root, bet, cv, ctx, dpr = 1, raf = 0, fallRaf = 0;
   let phase = 'idle', stake = 0, crashAt = 1, t0 = 0, cashed = false, cashMult = 0, autoAt = 0, lastM = 1, lastT = 0;

@@ -29,6 +29,14 @@ async function devApi(req, url) {
   await invStore().setJSON(a.key, doc);
   return new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } });
 }
+/* только на стенде: подвести часы сервера — /api/dev/clock?to=2026-12-13T12:00:00Z, без to — вернуть настоящие */
+const realNow = Date.now;
+function devClock(url) {
+  const to = Date.parse(url.searchParams.get('to') || '');
+  const shift = Number.isFinite(to) ? to - realNow() : 0;
+  Date.now = shift ? () => realNow() + shift : realNow;
+  return new Response(JSON.stringify({ now: new Date(Date.now()).toISOString() }), { headers: { 'content-type': 'application/json' } });
+}
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff': 'font/woff', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.xml': 'application/xml', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg' };
 
 http.createServer(async (req, res) => {
@@ -38,7 +46,7 @@ http.createServer(async (req, res) => {
     for await (const c of req) chunks.push(c);
     const mk = () => new Request(url, { method: req.method, headers: req.headers });
     if (url.pathname.startsWith('/api/dev/')) {
-      const d = await devApi(mk(), url);
+      const d = url.pathname === '/api/dev/clock' ? devClock(url) : await devApi(mk(), url);
       res.writeHead(d.status, Object.fromEntries(d.headers)); res.end(Buffer.from(await d.arrayBuffer())); return;
     }
     const r = await handler(new Request(url, { method: req.method, headers: req.headers, body: ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks) }), { ip: '127.0.0.1' });

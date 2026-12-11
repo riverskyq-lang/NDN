@@ -195,6 +195,19 @@ export async function logMod(by, act, target, note = '') {
   await mutateJSON(meta(), 'modlog', (cur) => ({ list: [entry, ...((cur && cur.list) || [])].slice(0, 300) }), { create: true }).catch(() => {});
 }
 
+/* ---------- значки в профиле ----------
+ * Даются навсегда за то, что человек зашёл на сайт в особый день (POST /api/badge, public/assets/anniv.js).
+ * Хранятся в документе аккаунта: badges → { id: когда получен }. Видны в рейтинге и статистике игрока.
+ *   cake2 — «Сегодня мне 2»: годовщина чата, 13 декабря 2026 (картинка /assets/img/cake2-s.png).
+ */
+export const BADGES = { cake2: { day: '2026-12-13' } };
+/** Идёт ли день d (ГГГГ-ММ-ДД) хоть где-то на Земле: от полуночи по UTC+14 до полуночи по UTC−12 (50 часов). */
+export function dayOnEarth(d, t = Date.now()) {
+  const start = Date.parse(d + 'T00:00:00+14:00');
+  return t >= start && t < start + 50 * 3600e3;
+}
+export const badgesOf = (u) => Object.keys((u && u.badges) || {}).filter((id) => BADGES[id]);
+
 /* ---------- рейтинг: общий кеш списка игроков ---------- */
 const BOARD_TTL = 30e3;
 
@@ -202,7 +215,8 @@ export async function putBoard(key, user) {
   if (user.flag) { await board().delete(key); return; }  // подозрительное сохранение (guard.mjs) — в рейтинге не видно
   const save = user.save || {};
   const earned = num(save.tapper && save.tapper.earned);
-  await board().setJSON(key, { name: user.name, balance: num(save.balance), earned, ...levelOf(earned), ava: user.ava || 0, at: Date.now() });
+  const badges = badgesOf(user);
+  await board().setJSON(key, { name: user.name, balance: num(save.balance), earned, ...levelOf(earned), ava: user.ava || 0, ...(badges.length ? { badges } : {}), at: Date.now() });
 }
 
 /** Все игроки рейтинга (кеш на 30 секунд; fresh — прочитать заново). */

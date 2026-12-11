@@ -27,6 +27,7 @@
 <link rel="manifest" href="site.webmanifest">
 <link rel="preload" href="data.json" as="fetch" crossorigin>
 <link rel="alternate" type="text/html" href="/lore/text/" title="Лор НДН текстом">
+<script src="/assets/anniv.js"></script>
 <script src="/assets/tg.js" defer></script>
 <link rel="preload" href="/assets/fonts/ndn-display-800.woff" as="font" type="font/woff" crossorigin>
 <style>@font-face{font-family:"NDN Display";font-style:normal;font-weight:700;font-display:swap;src:url(/assets/fonts/ndn-display-700.woff) format("woff")}@font-face{font-family:"NDN Display";font-style:normal;font-weight:800;font-display:swap;src:url(/assets/fonts/ndn-display-800.woff) format("woff")}:root{--logo:url("/assets/img/lore-logo.webp")}</style>
@@ -163,6 +164,10 @@ input{font:inherit;color:inherit}
 .gate.is-leaving .gate__card{transform:scale(.9) translateY(14px);filter:blur(10px);opacity:0}
 @keyframes gate-in{from{opacity:0;transform:translateY(26px) scale(.96)}to{opacity:1;transform:none}}
 .gate__logo{width:84%;margin:0 auto 18px}
+/* 13 декабря 2026 (/assets/anniv.js): вместо логотипа торт «Сегодня мне 2», после — снова логотип */
+html.anniv{--logo:url("/assets/img/cake2.webp")}
+html.anniv .logo-glass{aspect-ratio:1}
+html.anniv .gate__logo{width:58%}
 .gate__kicker{display:flex;align-items:center;gap:10px;margin:0 0 6px;color:var(--oro);font:600 14px/1.2 var(--text)}
 .gate__kicker svg{flex:none}
 .gate__title{margin:0 0 10px;font:800 40px/.95 var(--display);letter-spacing:-.01em}
@@ -185,6 +190,7 @@ input{font:inherit;color:inherit}
 /* ——— история ——— */
 .hero{padding:calc(var(--safe-t) + 34px) 0 6px}
 .hero__logo{width:min(100%,520px);margin:0 auto}
+html.anniv .hero__logo{width:min(80%,340px)}
 .hero__body{margin-top:26px;padding:20px 20px 18px}
 .hero__title{margin:0;font:800 clamp(48px,14vw,72px)/.88 var(--display);letter-spacing:-.012em}
 .hero__title .q{opacity:.38;font-weight:700}
@@ -551,7 +557,8 @@ fetch("data.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.
   };
 
   function logoGlass(extra) {
-    return h("div", { class: "logo-glass " + (extra || ""), role: "img", "aria-label": "Логотип чата: «Не для нью» на скейте в стиле Vans" },
+    const cake = window.NDNAnniv && window.NDNAnniv.on;   // 13 декабря 2026 — торт вместо логотипа
+    return h("div", { class: "logo-glass " + (extra || ""), role: "img", "aria-label": cake ? "Торт «Сегодня мне 2»: чату НДН два года" : "Логотип чата: «Не для нью» на скейте в стиле Vans" },
       h("div", { class: "logo-glass__fill" }),
       h("div", { class: "logo-glass__sheen" })
     );

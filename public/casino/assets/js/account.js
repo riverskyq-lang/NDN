@@ -20,6 +20,7 @@
 
   let status = auth ? 'idle' : 'guest';        // guest | idle | syncing | ok | error | offline
   let social = null, isMod = false;            // с сервера вместе с сохранением: мнения/лайки в хабе, права модератора
+  let badges = [];                             // значки в профиле (с сервера, BADGES в lib.mjs)
   let tgLinked = false;                        // аккаунт привязан к Telegram (вход в мини-приложении без пароля)
   let lastPushed = '', lastPushAt = 0, pushing = false, pushT = 0;
   const subs = new Set();
@@ -153,6 +154,8 @@
       const r = await api('GET', 'save');
       if (auth && (auth.ava || null) !== (r.ava || null)) setAva(r.ava);
       social = r.social || null;
+      const bNow = Array.isArray(r.badges) ? r.badges.filter((id) => BADGES[id]) : [];
+      if (bNow.join() !== badges.join()) { badges = bNow; subs.forEach((f) => { try { f(status); } catch (e) {} }); }
       const tgNow = !!(r.shop && r.shop.tg);
       if (isMod !== !!r.mod || tgLinked !== tgNow) { isMod = !!r.mod; tgLinked = tgNow; subs.forEach((f) => { try { f(status); } catch (e) {} }); }
       if (r.shop && (r.shop.pending || r.shop.gifts) && N.stars) setTimeout(() => N.stars.claim(), 300);   // оплаченное за звёзды
@@ -193,6 +196,7 @@
     N.fx.burst(innerWidth / 2, innerHeight * 0.45, 90);
     N.audio.win();
     N.route();
+    if (window.NDNAnniv) window.NDNAnniv.claim();   // 13 декабря — значок-торт
   }
 
   async function login(name, password) {
@@ -398,6 +402,29 @@
     draw();
   }
 
+  /* ---------- значки в профиле ----------
+     Даются навсегда за вход в особый день (POST /api/badge из /assets/anniv.js, BADGES в lib.mjs).
+     Картинка — маска в стиле логотипа (.badge в style.css). */
+  const BADGES = {
+    cake2: { t: 'Сегодня мне 2', d: 'Был(а) на сайте 13 декабря 2026, в день, когда чату исполнилось два года' },
+  };
+  const badgeHtml = (list, cls = '') => (list || []).filter((id) => BADGES[id])
+    .map((id) => `<i class="badge badge--${id} ${cls}" role="img" aria-label="Значок «${BADGES[id].t}»" title="${BADGES[id].t}"></i>`).join('');
+  const badgeChips = (list) => (list || []).filter((id) => BADGES[id])
+    .map((id) => `<span class="badge-chip">${badgeHtml([id])}${BADGES[id].t}</span>`).join('');
+  const badgeCards = (list) => (list || []).filter((id) => BADGES[id])
+    .map((id) => `<div class="pl-badge glass">${badgeHtml([id], 'badge--xl')}<span class="t"><b>${BADGES[id].t}</b><small>${BADGES[id].d}</small></span></div>`).join('');
+  // значок только что выдан (anniv.js): обновим профиль и рейтинг и скажем об этом
+  addEventListener('ndn-badge', (e) => {
+    const d = e.detail || {};
+    if (!auth || !BADGES[d.id] || String(d.name).toLowerCase() !== String(auth.name).toLowerCase()) return;
+    if (!badges.includes(d.id)) badges = badges.concat(d.id);
+    lbData = null;
+    if (lbRoot) lbLoad();
+    subs.forEach((f) => { try { f(status); } catch (err) {} });
+    N.toast(`${badgeHtml([d.id])} <b>Чату НДН сегодня 2 года!</b> Значок-торт теперь навсегда в твоём профиле`, 'win long');
+  });
+
   /* ---------- рейтинг ---------- */
   const MEDALS = ['#ffcc4d', '#d7dbe3', '#e0915a'];
   const hue = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.codePointAt(0)) % 360; return h; };
@@ -411,7 +438,7 @@
     return `<button type="button" class="row lb-row ${x.me ? 'me' : ''}" data-player="${esc(x.name)}" aria-label="Статистика игрока ${esc(x.name)}">
       <span class="rank${i < 3 ? ' medal' : ''}"${i < 3 ? ` style="--c:${MEDALS[i]}"` : ''}>${i + 1}</span>
       ${ava(x.name, x.ava)}
-      <span class="t">${esc(x.name)}${x.me ? ' <span class="me-pill">ты</span>' : ''}
+      <span class="t">${esc(x.name)}${badgeHtml(x.badges)}${x.me ? ' <span class="me-pill">ты</span>' : ''}
         <small>${lbMode === 'balance' ? `${lvl} · ${x.levelName}` : `${x.levelName} · ${short(x.balance)} монет`}</small></span>
       <span class="r">${lbMode === 'balance' ? `<span class="lb-bal">${coin()}${short(x.balance)}</span>` : `<span class="lb-lvl">${x.level}</span>`}</span>
     </button>`;
@@ -430,7 +457,7 @@
       const m = lbData.me;
       me.innerHTML = `<div class="acc-card glass lb-me" data-player="${esc(m.name)}" role="button" tabindex="0">
           ${ava(m.name, m.ava)}
-          <div class="t"><b>${esc(m.name)}</b><span>ур. ${m.level} · ${m.levelName}</span></div>
+          <div class="t"><b>${esc(m.name)}${badgeHtml(m.badges)}</b><span>ур. ${m.level} · ${m.levelName}</span></div>
           <div class="lb-ranks"><div><b>#${m.rankBalance}</b><span>баланс</span></div><div><b>#${m.rankLevel}</b><span>уровень</span></div></div>
         </div>`;
     } else me.innerHTML = '';
@@ -506,7 +533,7 @@
       <div class="pl-head">
         ${ava(p.name, p.ava, 'ava-xl')}
         <div class="t">
-          <b>${esc(p.name)}${p.mod ? ' <span class="mod-pill">модератор</span>' : ''}${p.me ? ' <span class="me-pill">ты</span>' : ''}</b>
+          <b>${esc(p.name)}${badgeHtml(p.badges)}${p.mod ? ' <span class="mod-pill">модератор</span>' : ''}${p.me ? ' <span class="me-pill">ты</span>' : ''}</b>
           <span>ур. ${p.level} · ${esc(p.levelName)}</span>
           <span>в казино с ${since(p.playingSince || p.joinedAt)}</span>
         </div>
@@ -516,6 +543,7 @@
         <div><b>#${p.rankLevel}</b><span>по уровню</span></div>
         <div><b>${p.total}</b><span>игроков</span></div>
       </div>
+      ${badgeCards(p.badges)}
       ${p.kotek ? kotekHtml(p.kotek) : ''}
       <h3 class="section-title">Статистика</h3>
       <div class="stats-grid">${items.map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
@@ -673,7 +701,8 @@
   }
 
   N.account = {
-    init, openAuth, card, levelsSheet, api, errText, openPlayer, avatarMenu, ava,
+    init, openAuth, card, levelsSheet, api, errText, openPlayer, avatarMenu, ava, badgeHtml, badgeChips,
+    get badges() { return auth ? badges : []; },
     syncNow: () => (auth ? push(true) : Promise.resolve()),
     get tgLinked() { return tgLinked; },
     onChange: (f) => { subs.add(f); return () => subs.delete(f); },
