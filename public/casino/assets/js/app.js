@@ -11,6 +11,7 @@
     { id: 'crash', name: 'Краш', sub: 'Забери до взлёта', icon: 'crash', c: '#ff5a4f', tag: '×1000' },
     { id: 'cards/bj', name: 'Блэкджек', sub: 'Против дилера', icon: 'cards', c: '#32d74b', tag: 'онлайн' },
     { id: 'cards/durak', name: 'Дурак', sub: 'С друзьями и котами', icon: 'fan', c: '#4fd1e8', tag: 'онлайн' },
+    { id: 'chess', name: 'Шахматы', sub: 'С котом или онлайн', icon: 'chess', c: '#e6c27a', tag: 'онлайн' },
     { id: 'mines', name: 'Минёр', sub: 'Алмазы и мины', icon: 'mines', c: '#3ee08f' },
     { id: 'plinko', name: 'Плинко', sub: 'Шарик решит', icon: 'plinko', c: '#7aa2ff', tag: '×1000' },
     { id: 'dice', name: 'Дайс', sub: 'Больше или меньше', icon: 'dice', c: '#a07bff' },
@@ -18,13 +19,13 @@
     { id: 'rr', name: 'Русская рулетка', sub: 'Шесть гнёзд, нервы', icon: 'rr', c: '#ff8a3d', tag: '×19' },
     { id: 'wheel', name: 'Колесо', sub: 'Халява раз в 3 часа', icon: 'wheel', c: '#ff6b9a' },
   ];
-  const GAME_NAME = { slots: 'Слоты', crash: 'Краш', mines: 'Минёр', plinko: 'Плинко', dice: 'Дайс', bj: 'Блэкджек', durak: 'Дурак', roulette: 'Рулетка', rr: 'Русская рулетка' };
+  const GAME_NAME = { slots: 'Слоты', crash: 'Краш', mines: 'Минёр', plinko: 'Плинко', dice: 'Дайс', bj: 'Блэкджек', durak: 'Дурак', chess: 'Шахматы', roulette: 'Рулетка', rr: 'Русская рулетка' };
   // мини-игры: без ставок, монеты за очки (mini.js)
   const MINI = [
     { id: 'blocks', name: 'Блоки', sub: 'Собирай линии', icon: 'blocks', c: '#4fd1e8' },
     { id: '2048', name: '2048', sub: 'Складывай плитки', icon: 'g2048', c: '#ffd60a' },
   ];
-  const GAME_ICON = { bj: 'cards', durak: 'fan' };
+  const GAME_ICON = { bj: 'cards', durak: 'fan', chess: 'chess' };
   const tapLine = () => `ур. ${N.tapper.levelIndex() + 1} · ${N.tapper.levelName()} · +${short(N.tapper.rate())} в час`;
 
   /* ---------- Лобби ---------- */
@@ -93,6 +94,7 @@
   /* ---------- Пасхалки лобби: каждая платит один раз (флаги в S.eggs, едут в облако вместе с сохранением) ---------- */
   const NOTE = 'Жанна разбань vitaincc';
   const NOTE_WIN = 4000; // сколько секунд горит «Музы вами гордятся» и можно нажать ещё раз
+  const VITA_TG = 'https://t.me/vitainccc'; // когда оба бонуса надписи забраны, она ведёт в канал Виталии
   let noteT = 0, noteWin = false;
   const pop = (node, cls) => { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); };
   const burstAt = (node, n) => { const r = node.getBoundingClientRect(); N.fx.burst(r.left + r.width / 2, r.top + r.height / 2, n); };
@@ -149,7 +151,14 @@
       N.audio.big(); N.haptic('success');
       return;
     }
-    if (E.note) return;
+    if (E.note) {
+      if (!E.note2 || noteWin || el.classList.contains('lit')) return; // пока горит «А ты настойчивый)» — не уводим
+      pop(el, 'pop'); N.haptic('light');
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg && tg.openTelegramLink && tg.initData) tg.openTelegramLink(VITA_TG);
+      else window.open(VITA_TG, '_blank', 'noopener');
+      return;
+    }
     E.note = 1;
     noteWin = true;
     N.addCoins(25000);

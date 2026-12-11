@@ -467,7 +467,7 @@
   }
 
   /* ---------- статистика другого игрока ---------- */
-  const GAME_NAME = { slots: 'Слоты', crash: 'Краш', mines: 'Минёр', plinko: 'Плинко', dice: 'Дайс', bj: 'Блэкджек', durak: 'Дурак', roulette: 'Рулетка', rr: 'Русская рулетка' };
+  const GAME_NAME = { slots: 'Слоты', crash: 'Краш', mines: 'Минёр', plinko: 'Плинко', dice: 'Дайс', bj: 'Блэкджек', durak: 'Дурак', chess: 'Шахматы', roulette: 'Рулетка', rr: 'Русская рулетка' };
   const since = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 
   /** Котэк игрока: миниатюра в его текущем окрасе и одежде (с сервера), имя, уровень и что надето. */

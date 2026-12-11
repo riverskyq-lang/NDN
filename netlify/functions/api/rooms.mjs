@@ -1,5 +1,5 @@
 /*
- * Столы для карточных игр.
+ * Столы для карточных игр и шахмат (game: 'bj' | 'durak' | 'chess', шахматы — chess.mjs).
  *   GET  /api/rooms                 → { rooms: [...] }  открытые столы
  *   POST /api/rooms                 { game, settings } → view
  *   GET  /api/rooms/CODE?v=N        → view | { same: true, v }
@@ -11,6 +11,7 @@
 import { randomInt } from 'node:crypto';
 import { store, json, ApiError, body, authLite } from './lib.mjs';
 import { bjInit, bjAct, bjTick, bjView, durakStart, durakAct, durakTick, durakView, addBot } from './games.mjs';
+import { chessStart, chessAct, chessTick, chessView } from './chess.mjs';
 
 const rooms = () => store('ndn-rooms');
 const meta = () => store('ndn-meta');
@@ -20,7 +21,7 @@ const SEEN_EVERY = 10e3;     // как часто обновлять «был в
 const DROP_AFTER = 90e3;     // в лобби/блэкджеке отключившийся игрок освобождает место
 const now = () => Date.now();
 
-const maxPlayers = (room) => (room.game === 'bj' ? MAX_BJ : room.settings.max);
+const maxPlayers = (room) => (room.game === 'bj' ? MAX_BJ : room.game === 'chess' ? 2 : room.settings.max);
 
 async function mutate(code, fn) {
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -41,12 +42,15 @@ function tick(room) {
   const t = now();
   let changed = false;
   // убираем пропавших игроков (кроме тех, кто сейчас в партии дурака — за них сыграет кот)
+  // (и кроме шахматистов посреди партии — пропавшему засчитают поражение, chessTick)
   const inDurakGame = room.game === 'durak' && room.phase === 'playing';
+  const inChessGame = room.game === 'chess' && room.phase === 'playing';
   const before = room.players.length;
-  room.players = room.players.filter((p) => p.bot || inDurakGame || t - (p.seen || 0) < DROP_AFTER);
+  room.players = room.players.filter((p) => p.bot || inDurakGame || inChessGame || t - (p.seen || 0) < DROP_AFTER);
   if (room.game === 'durak' && !inDurakGame && room.players.every((p) => p.bot)) room.players = [];
   if (room.players.length !== before) { changed = true; fixHost(room); }
   if (room.game === 'bj') changed = bjTick(room) || changed;
+  else if (room.game === 'chess') changed = chessTick(room) || changed;
   else changed = durakTick(room) || changed;
   return changed;
 }
@@ -76,6 +80,7 @@ function view(room, pid) {
     log: room.log || [],
   };
   if (room.game === 'bj') v.bj = bjView(room, pid);
+  else if (room.game === 'chess') v.chess = chessView(room);
   else v.durak = room.g && room.g.seats ? durakView(room, pid) : null;
   return v;
 }
@@ -85,7 +90,7 @@ async function indexRoom(room) {
     const r = await meta().getWithMetadata('rooms', { type: 'json' });
     const list = ((r && r.data && r.data.list) || []).filter((x) => x.code !== room.code && now() - x.at < 15 * 60e3);
     const humans = room.players.filter((p) => !p.bot).length;
-    const joinable = room.game === 'bj' ? room.players.length < MAX_BJ : room.phase !== 'playing' && room.players.length < room.settings.max;
+    const joinable = room.game === 'bj' ? room.players.length < MAX_BJ : room.phase !== 'playing' && room.players.length < maxPlayers(room);
     if (humans > 0 && joinable) {
       const host = room.players.find((p) => p.id === room.host);
       list.push({ code: room.code, game: room.game, host: host ? host.name : '', n: room.players.length, max: maxPlayers(room), settings: room.settings, at: now() });
@@ -98,6 +103,7 @@ async function indexRoom(room) {
 
 function cleanSettings(game, s = {}) {
   if (game === 'bj') return { decks: [1, 2, 6].includes(+s.decks) ? +s.decks : 2 };
+  if (game === 'chess') return { bet: Math.max(0, Math.min(1e12, Math.floor(+s.bet) || 0)) };
   const deck = [24, 36, 52].includes(+s.deck) ? +s.deck : 36;
   const cap = deck === 24 ? 4 : 6;
   const max = Math.min(cap, Math.max(2, Math.floor(+s.max) || 4));
@@ -107,7 +113,7 @@ function cleanSettings(game, s = {}) {
 
 async function create(req, me) {
   const b = await body(req);
-  const game = b.game === 'bj' ? 'bj' : b.game === 'durak' ? 'durak' : null;
+  const game = ['bj', 'durak', 'chess'].includes(b.game) ? b.game : null;
   if (!game) throw new ApiError('bad_game');
   const t = now();
   const room = {
@@ -166,7 +172,7 @@ export async function roomsHandler(req, route) {
       const p = r.players.find((x) => x.id === me.key);
       if (p) { p.seen = now(); if (p.afk) { p.bot = false; p.afk = false; } return true; }
       if (r.players.length >= maxPlayers(r)) throw new ApiError('room_full', 409);
-      if (r.game === 'durak' && r.phase === 'playing') throw new ApiError('in_progress', 409);
+      if ((r.game === 'durak' || r.game === 'chess') && r.phase === 'playing') throw new ApiError('in_progress', 409);
       r.players.push({ id: me.key, name: me.name, seen: now() });
       fixHost(r);
       wasNew = true;
@@ -179,6 +185,8 @@ export async function roomsHandler(req, route) {
     const room = await mutate(code, (r) => {
       const p = r.players.find((x) => x.id === me.key);
       if (!p) return false;
+      // ушёл посреди шахматной партии — сдался
+      if (r.game === 'chess' && r.phase === 'playing' && r.g && (r.g.white === me.key || r.g.black === me.key)) chessAct(r, me.key, { type: 'resign' });
       if (r.game === 'durak' && r.phase === 'playing') { p.bot = true; p.afk = true; p.seen = 0; }
       else r.players = r.players.filter((x) => x.id !== me.key);
       if (r.players.every((x) => x.bot) && !(r.game === 'durak' && r.phase === 'playing')) r.players = [];
@@ -196,6 +204,13 @@ export async function roomsHandler(req, route) {
       tick(r);
       if (!r.players.some((p) => p.id === me.key)) throw new ApiError('not_seated', 403);
       const isHost = r.host === me.key;
+      if (r.game === 'chess' && a.type === 'start') {
+        if (!isHost) throw new ApiError('host_only', 403);
+        if (r.phase === 'playing') throw new ApiError('not_now');
+        chessStart(r);
+        reindex = true;
+        return true;
+      }
       if (a.type === 'bot_add' || a.type === 'bot_remove' || a.type === 'start') {
         if (r.game !== 'durak') throw new ApiError('bad_action');
         if (!isHost) throw new ApiError('host_only', 403);
@@ -215,6 +230,7 @@ export async function roomsHandler(req, route) {
         return true;
       }
       if (r.game === 'bj') bjAct(r, me.key, a);
+      else if (r.game === 'chess') chessAct(r, me.key, a);
       else durakAct(r, me.key, a);
       if (r.phase === 'done') reindex = true;
       return true;

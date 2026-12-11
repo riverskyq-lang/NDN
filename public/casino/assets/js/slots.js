@@ -8,7 +8,7 @@
     { id: 'cherry', w: 9, pay: 1.5, html: '🍒' },
     { id: 'lemon', w: 8, pay: 2, html: '🍋' },
     { id: 'grape', w: 7, pay: 3, html: '🍇' },
-    { id: 'bell', w: 5, pay: 5, html: '🔔' },
+    { id: 'banana', w: 5, pay: 5, html: '🍌' },
     { id: 'gem', w: 4, pay: 10, html: '💎' },
     { id: 'seven', w: 3, pay: 20, html: '<span class="s7">7</span>' },
     { id: 'wild', w: 1.6, pay: 50, html: '<img class="sym-img sym-wild" src="assets/img/logo.webp" alt="WILD" draggable="false">' },

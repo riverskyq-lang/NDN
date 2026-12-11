@@ -900,4 +900,79 @@ log('levels: roman numerals, Стрыкало at', STRYK_AT, '— server == clie
   log('battle pass: season, tasks, elite after buying, season tasks, claims, refund 80%, after 50, levels, Hinata+, ×10, tradable reward, auto-claim');
 }
 
+// шахматы: правила на сайте и на сервере одинаковые, ходы проверяются, ставки, ничья, сдача, пропавший игрок
+{
+  const fs = await import('node:fs');
+  const vm = await import('node:vm');
+  const { Chess } = await import('../netlify/functions/api/chessrules.mjs');
+  const cut = (txt) => txt.slice(txt.indexOf('// --- правила: начало'), txt.indexOf('// --- правила: конец'));
+  const srvTxt = fs.readFileSync(new URL('../netlify/functions/api/chessrules.mjs', import.meta.url), 'utf8');
+  const cliTxt = fs.readFileSync(new URL('../public/casino/assets/js/chess-rules.js', import.meta.url), 'utf8');
+  assert.equal(cut(cliTxt).split('\n').map((l) => l.replace(/^ {2}/, '')).join('\n').trim(), cut(srvTxt).trim(), 'правила шахмат на сайте и на сервере разошлись');
+  const ctx = {}; ctx.self = ctx; vm.createContext(ctx); vm.runInContext(cliTxt, ctx);
+  for (const [fen, d, want] of [
+    [Chess.START, 3, 8902],
+    ['r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1', 2, 2039],
+    ['8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1', 3, 2812],
+    ['r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1', 3, 9467],
+    ['rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8', 2, 1486],
+  ]) {
+    assert.equal(Chess.perft(Chess.fromFen(fen), d), want, fen);
+    assert.equal(ctx.NDNChess.perft(ctx.NDNChess.fromFen(fen), d), want, fen);
+  }
+  assert.equal(Chess.status(Chess.replay(['f2f3', 'e7e5', 'g2g4', 'd8h4']).st), 'mate');
+  assert.equal(Chess.status(Chess.fromFen('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')), 'stalemate');
+  assert.equal(Chess.status(Chess.fromFen('8/8/4k3/8/8/3BK3/8/8 w - - 0 1')), 'material');
+
+  const room = await call('POST', 'rooms', { game: 'chess', settings: { bet: 100 } }, A);
+  assert.equal(room.status, 200); assert.equal(room.data.game, 'chess'); assert.equal(room.data.settings.bet, 100);
+  const code = room.data.code;
+  assert.ok((await call('GET', 'rooms')).data.rooms.some((x) => x.code === code && x.game === 'chess' && x.max === 2));
+  let j = await call('POST', `rooms/${code}/join`, null, V); assert.equal(j.status, 200);
+  const third = (await call('POST', 'register', { username: 'shimmy_chess', password: 'secret9' })).data.token;
+  assert.equal((await call('POST', `rooms/${code}/join`, null, third)).data.error, 'room_full');
+  assert.equal((await call('POST', `rooms/${code}/act`, { type: 'start' }, V)).data.error, 'host_only');
+  let st = await call('POST', `rooms/${code}/act`, { type: 'start' }, A);
+  assert.equal(st.data.phase, 'playing');
+  assert.deepEqual(st.data.ledger.map((e) => [e.stake, e.payout]), [[100, null]]);
+  const tok = (id) => (id === st.data.me ? A : V);
+  let W = tok(st.data.chess.white), B = tok(st.data.chess.black);
+  const mv = (t, m) => call('POST', `rooms/${code}/act`, { type: 'move', m }, t);
+  assert.equal((await mv(B, 'e7e5')).data.error, 'not_your_turn');
+  assert.equal((await mv(W, 'e2e5')).data.error, 'bad_move');
+  await mv(W, 'f2f3'); await mv(B, 'e7e5'); await mv(W, 'g2g4');
+  let fin = await mv(B, 'd8h4');
+  assert.equal(fin.data.phase, 'done'); assert.equal(fin.data.chess.result.why, 'mate');
+  assert.equal(fin.data.chess.result.winner, fin.data.chess.black);
+  assert.equal(fin.data.ledger.at(-1).payout, 200);
+  assert.equal((await call('GET', `rooms/${code}`, null, W)).data.ledger.at(-1).payout, 0);
+  // реванш: цвета меняются; ничья по согласию возвращает ставки
+  st = await call('POST', `rooms/${code}/act`, { type: 'start' }, A);
+  assert.equal(st.data.chess.white, fin.data.chess.black);
+  W = tok(st.data.chess.white); B = tok(st.data.chess.black);
+  await mv(W, 'e2e4');
+  assert.equal((await call('POST', `rooms/${code}/act`, { type: 'draw_offer' }, W)).data.chess.draw, st.data.chess.white);
+  fin = await call('POST', `rooms/${code}/act`, { type: 'draw_accept' }, B);
+  assert.equal(fin.data.chess.result.winner, null); assert.equal(fin.data.chess.result.why, 'agreed');
+  assert.equal(fin.data.ledger.at(-1).payout, 100);
+  // сдача
+  await call('POST', `rooms/${code}/act`, { type: 'start' }, A);
+  fin = await call('POST', `rooms/${code}/act`, { type: 'resign' }, A);
+  assert.equal(fin.data.chess.result.why, 'resign'); assert.notEqual(fin.data.chess.result.winner, fin.data.me);
+  // пропавший посреди партии проигрывает
+  await call('POST', `rooms/${code}/act`, { type: 'start' }, A);
+  const realNow = Date.now;
+  Date.now = () => realNow() + 4 * 60e3;
+  try {
+    const away = await call('GET', `rooms/${code}`, null, V);
+    assert.equal(away.data.chess.result.why, 'away'); assert.equal(away.data.chess.result.winner, away.data.me);
+  } finally { Date.now = realNow; }
+  // уйти посреди партии — сдаться
+  await call('POST', `rooms/${code}/act`, { type: 'start' }, A);
+  await call('POST', `rooms/${code}/leave`, null, V);
+  const left = await call('GET', `rooms/${code}`, null, A);
+  assert.equal(left.data.chess.result.why, 'resign'); assert.equal(left.data.chess.result.winner, left.data.me);
+  assert.equal(left.data.players.length, 1);
+  log('chess: same rules on site and server, perft, mate/stalemate/material, moves checked, bets, rematch swaps colors, draw, resign, away, leave');
+}
 log('ALL API TESTS PASSED');

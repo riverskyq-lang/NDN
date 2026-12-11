@@ -1,4 +1,5 @@
-/* Достижения: 50 штук с наградами монетами, за некоторые — вещь для котэка. Ещё 36 — за новеллу (/novella/):
+/* Достижения: 51 штука с наградами монетами, за некоторые — вещь для котэка (за шахматное «Я котик, а ты?» — только 10 НДН коинов).
+   Ещё 37 — за новеллу (/novella/):
    их получают в новелле, сюда они приходят из localStorage `ndn.novella.v2`, награда — только 10 НДН коинов от сервера.
    Получаются один раз и хранятся в сохранении (S.ach = { id: когда }), поэтому едут в облако вместе с прогрессом
    и видны другим игрокам в статистике. */
@@ -47,6 +48,8 @@
     { id: 'dice_20', g: 'Игры', n: 'Против шансов', d: 'Выиграть в дайсе с шансом 5% и меньше', r: 5e4, ok: () => F.dice20 },
     { id: 'durak_win', g: 'Игры', n: 'Не дурак', d: 'Выиграть партию в дурака на ставку', r: 1e5, ok: () => F.durak },
     { id: 'bj_win', g: 'Игры', n: 'Очко', d: 'Выиграть у дилера в блэкджек', r: 25e3, ok: () => F.bj },
+    // шахматы: любая первая победа, с котом или онлайн (флаг ставит chess.js). Монет казино нет, только 10 НДН коинов
+    { id: 'chess_win', g: 'Игры', n: 'Я котик, а ты?', d: 'Выиграть партию в шахматы', r: 0, ndn: true, secret: true, ok: () => F.chess },
     // баланс
     { id: 'bal_1m', g: 'Баланс', n: 'Миллионер', d: 'Накопить 1 000 000', r: 5e4, p: () => [S.balance, 1e6] },
     { id: 'bal_1b', g: 'Баланс', n: 'Миллиардер', d: 'Накопить 1 млрд', r: 5e6, p: () => [S.balance, 1e9] },
@@ -121,12 +124,14 @@
     ['nv_peace', 'Усмиритель конфликтов', 'Помирить Артура и Калывана'],
     ['nv_silent', 'Тишина хуже срача', 'Промолчать, когда все ругаются'],
     ['nv_eeee', 'Еееее', 'Вспомнить первые слова чата'],
-    ['nv_feb15', 'Ночь на 15 февраля', 'Ответить, когда забанили Виталию'],
+    ['nv_feb15', 'Хронолог', 'Ответить, когда забанили Виталию'],
     ['nv_routes', 'Был везде', 'Пройти все четыре пути второго дня'],
+    ['nv_kiskis', 'Я котик', 'Ответить, кому посвящена песня «кис кис»'],
   ].map(([id, n, d, secret]) => ({ id, g: 'Новелла', n, d, r: 0, nv: true, secret: !!secret, ok: () => !!novel()[id] }));
   if (NOVEL_OPEN) LIST.push(...NOVEL);
   const BY = Object.fromEntries([...LIST, ...NOVEL].map((a) => [a.id, a]));
-  const reward = (a) => (a.nv ? `${ndnIc('ti')}+10 НДН коинов` : `+${short(a.r)}`);
+  const onlyNdn = (a) => a.nv || a.ndn; // такие дают только 10 НДН коинов (их выдаёт сервер за любое достижение)
+  const reward = (a) => (onlyNdn(a) ? `${ndnIc('ti')}+10 НДН коинов` : `+${short(a.r)}`);
   const hasItem = (a) => !!(a.item && N.inv && N.inv.item(a.item));   // вещи убранных слотов не показываем
   const isDone = (a) => (a.ok ? !!a.ok() : (() => { const [c, g] = a.p(); return c >= g; })());
   const progress = (a) => (a.p ? a.p() : null);
@@ -184,7 +189,7 @@
     } else {
       N.sheet({
         html: `${N.bigIco('trophy', '#ffd27a')}<h2 class="center">Новые достижения: ${fresh.length}</h2>
-          <p class="center">Награда: ${[sum > 0 ? `<b class="c-green">+${fmt(sum)}</b>` : '', fresh.some((a) => a.nv) ? `<b class="c-green">+${fresh.filter((a) => a.nv).length * 10} НДН коинов</b>` : ''].filter(Boolean).join(' и ')}${items.length ? `<br>Вещи для котэка: ${items.map(esc).join(', ')}` : ''}</p>
+          <p class="center">Награда: ${[sum > 0 ? `<b class="c-green">+${fmt(sum)}</b>` : '', fresh.some(onlyNdn) ? `<b class="c-green">+${fresh.filter(onlyNdn).length * 10} НДН коинов</b>` : ''].filter(Boolean).join(' и ')}${items.length ? `<br>Вещи для котэка: ${items.map(esc).join(', ')}` : ''}</p>
           <div class="list glass ach-mini">${fresh.map((a) => `<div class="row"><span class="ic">${ic('trophy')}</span><span class="t">${esc(a.n)}<small>${esc(a.d)}</small></span><span class="r c-green">${reward(a)}</span></div>`).join('')}</div>`,
         actions: [{ label: 'Забрать', cls: 'btn-primary' }],
       });
@@ -201,7 +206,7 @@
       <span class="ach__ic">${ic(got ? 'trophy' : hidden ? 'lock' : 'trophy')}</span>
       <span class="ach__t"><b>${hidden ? '???' : esc(a.n)}</b><small>${hidden ? 'Секретное достижение' : esc(a.d)}</small>
         ${pr && pr[1] > 1 ? `<span class="bar"><i style="width:${Math.min(100, (pr[0] / pr[1]) * 100).toFixed(1)}%"></i></span><small class="ach__p">${fmtP(Math.min(pr[0], pr[1]))} / ${fmtP(pr[1])}</small>` : ''}</span>
-      <span class="ach__r">${a.nv ? `${ndnIc()}10` : `${coin()}${short(a.r)}`}${hasItem(a) ? '<small>+ вещь котэку</small>' : ''}</span>
+      <span class="ach__r">${onlyNdn(a) ? `${ndnIc()}10` : `${coin()}${short(a.r)}`}${hasItem(a) ? '<small>+ вещь котэку</small>' : ''}</span>
     </div>`;
   }
   function summaryHtml() {

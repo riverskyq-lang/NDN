@@ -28,10 +28,10 @@ const now = () => Date.now();
 const BOT_NAMES = ['Барсик', 'Мурка', 'Пушок', 'Котэк', 'Бильярдный кот', 'Черныш'];
 export const isActiveHuman = (p, t = now()) => !p.bot && t - (p.seen || 0) < 30e3;
 
-function log(room, text) {
+export function log(room, text) {
   room.log = (room.log || []).concat({ t: now(), text }).slice(-8);
 }
-function ledger(room, pid, r, patch) {
+export function ledger(room, pid, r, patch) {
   if (pid.startsWith('bot')) return;
   const list = (room.ledger[pid] = room.ledger[pid] || []);
   let e = list.find((x) => x.r === r);

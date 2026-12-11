@@ -120,6 +120,8 @@ input,textarea{font:inherit;color:inherit}
   background-size:260% 100%;background-position:120% 0;mix-blend-mode:screen;opacity:.85;
   animation:sheen 9s ease-in-out 2.4s infinite}
 .door--casino .door__sheen{animation-delay:3.6s}
+.door__art--novel{filter:drop-shadow(0 10px 16px rgba(0,0,0,.6)) drop-shadow(0 0 20px rgba(154,107,255,.32))}
+.door--novel .door__sheen{animation-delay:4.8s}
 .door__t{flex:1;min-width:0}
 .door__t b{display:block;font:800 34px/.95 var(--display);letter-spacing:-.006em}
 .door__t span{display:block;margin-top:5px;color:var(--ink-2);font-size:14.5px;line-height:1.35}
@@ -129,7 +131,11 @@ input,textarea{font:inherit;color:inherit}
 .door--lore .door__t b{color:#fff}
 .door--lore{box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 22px 44px -24px rgba(0,0,0,.9),inset 0 0 40px -18px rgba(227,18,44,.55)}
 .door--casino{box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 22px 44px -24px rgba(0,0,0,.9),inset 0 0 40px -18px rgba(255,179,64,.55)}
-@media (min-width:560px){.doors{grid-template-columns:1fr 1fr}.door{min-height:112px}}
+/* «Интерактивный лор» (новелла) — под дверями, на широком экране во всю ширину */
+.door--novel{box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 22px 44px -24px rgba(0,0,0,.9),inset 0 0 40px -18px rgba(154,107,255,.6)}
+.door--novel .door__t b{font-size:30px}
+.door--novel .door__art{width:78px;height:78px;margin:-4px 2px -4px 0}
+@media (min-width:560px){.doors{grid-template-columns:1fr 1fr}.door{min-height:112px}.door--novel{grid-column:1/-1;min-height:96px}}
 
 /* ——— «Аккорды»: неприметная кнопка под дверями ——— */
 .chords{display:flex;align-items:center;gap:7px;width:max-content;margin:12px auto 0;padding:8px 14px 8px 11px;border-radius:999px;

@@ -83,7 +83,7 @@
     try {
       const r = await api('GET', 'rooms');
       if (!lobbyRoot) return;
-      const rows = r.rooms;
+      const rows = r.rooms.filter((x) => GAME[x.game]); // шахматные столы живут в #/chess
       box.innerHTML = rows.length
         ? rows.map((x) => `
           <a class="row btn-row" href="#/room/${x.code}">
@@ -207,6 +207,7 @@
 
   function apply(v) {
     if (!root) return;
+    if (v.game === 'chess') { location.replace('#/chess/room/' + v.code); return; }
     skew = v.now - Date.now();
     const prev = room;
     room = v;
